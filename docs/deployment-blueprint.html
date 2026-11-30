@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Schema Intelligence deployment</title>
+<meta name="description" content="Deployment and release blueprint for the Schema Intelligence pharma GEO prototype: static site, GitHub and Vercel.">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<style>
+:root{--ink:#1c2836;--soft:#4c5b6b;--paper:#fff;--page:#eef1f4;--rule:#d8dee5;--tint:#f3f6f8;
+ --blue:#1d5f7a;--blue-tint:#e6f0f4;--green:#2c7352;--green-tint:#e7f3ec;--amber:#9a6412;--amber-tint:#fbf3e4;--red:#a2413a;--red-tint:#f8e9e7;
+ --serif:"Iowan Old Style","Palatino Linotype",Palatino,Charter,Georgia,serif;
+ --sans:"Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
+ --mono:ui-monospace,"SFMono-Regular",Consolas,Menlo,monospace;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--ink:#e3e8ee;--soft:#a9b5c2;--paper:#18202a;--page:#10161d;--rule:#2f3a47;--tint:#1f2934;
+ --blue:#7fb8d1;--blue-tint:#1b2f3a;--green:#7cc7a0;--green-tint:#1a2e25;--amber:#e2b261;--amber-tint:#2e261a;--red:#e08a83;--red-tint:#33201e;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:15.5px/1.6 var(--sans)}
+main{max-width:960px;margin:32px auto;background:var(--paper);padding:56px 64px 40px}
+h1,h2,h3{font-family:var(--serif);font-weight:600;line-height:1.2}
+h1{font-size:34px;margin:0 0 8px}
+h2{font-size:23px;margin:44px 0 12px;padding-top:18px;border-top:1px solid var(--rule);display:flex;gap:14px;align-items:baseline}
+h2 .n{font-family:var(--sans);font-size:14px;font-weight:700;color:var(--blue);min-width:18px}
+h3{font-size:17px;margin:20px 0 8px}
+p{margin:0 0 12px;max-width:76ch}
+.sub{color:var(--soft);margin:0}.meta{color:var(--soft);font-size:13.5px;margin-top:12px}
+.small{font-size:13px;color:var(--soft)}
+.lead{margin:24px 0 8px;border-left:5px solid var(--blue);background:var(--blue-tint);padding:16px 22px}
+.lead p{margin:0;font-family:var(--serif);font-size:17px;max-width:none}
+.note{border-left:3px solid var(--amber);background:var(--amber-tint);padding:11px 15px;margin:14px 0;font-size:14px}
+.note.ok{border-left-color:var(--green);background:var(--green-tint)}
+.note.stop{border-left-color:var(--red);background:var(--red-tint)}
+.note p{max-width:none;margin:0 0 6px}.note p:last-child{margin:0}
+code,pre{font-family:var(--mono);font-size:12.5px}
+code{background:var(--tint);padding:1px 5px;border:1px solid var(--rule)}
+pre{background:var(--tint);border:1px solid var(--rule);padding:12px 14px;overflow-x:auto;line-height:1.5;margin:6px 0 14px}
+.tw{overflow-x:auto;margin:12px 0}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-weight:600;color:var(--soft);font-size:12.5px;border-bottom:2px solid var(--ink)}
+.chip{display:inline-block;font-size:12px;font-weight:600;padding:1px 8px;border-radius:2px;white-space:nowrap}
+.done{background:var(--green-tint);color:var(--green)}.todo{background:var(--amber-tint);color:var(--amber)}.blk{background:var(--red-tint);color:var(--red)}
+ol.flow{list-style:none;padding:0;margin:16px 0;display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--rule)}
+ol.flow li{padding:14px 16px;border-right:1px solid var(--rule);font-size:14px}
+ol.flow li:last-child{border-right:0}
+ol.flow span{display:block;font-size:12px;font-weight:700;color:var(--blue)}
+ol.flow b{display:block;font-family:var(--serif);font-size:17px;font-weight:600;margin:2px 0 4px}
+ol.steps{padding-left:22px}ol.steps li{margin:0 0 14px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.box{border:1px solid var(--rule);padding:14px 18px}.box h3{margin-top:0}.box p{font-size:14.5px;margin:0}
+footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--rule);font-size:12.5px;color:var(--soft)}
+@media (max-width:720px){main{margin:0;padding:28px 16px}h1{font-size:27px}.two{grid-template-columns:1fr}ol.flow{grid-template-columns:1fr 1fr}ol.flow li{border-bottom:1px solid var(--rule)}}
+@media print{body{background:#fff}main{margin:0;padding:0;max-width:none}h2{break-after:avoid}pre,table,.note{break-inside:avoid}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>Schema Intelligence deployment</h1>
+<p class="sub">Release blueprint for the Pharma GEO agent prototype: static site, GitHub and Vercel</p>
+<p class="meta">Reference document · 30 November 2026</p>
+</header>
+
+<div class="lead"><p>A vanilla HTML, CSS and JavaScript prototype, served as a static site from the repository root. GitHub holds the code; Vercel deploys <code>main</code> to production and every pull request to a preview URL. No build step and simulated data only.</p></div>
+
+<h2><span class="n">1</span>Release flow</h2>
+<ol class="flow">
+<li><span>Local</span><b>Serve and check</b><code>npx serve .</code>, then run the route checker.</li>
+<li><span>GitHub</span><b>Push</b>Private repo <code>schema-intelligence-prototype</code>, branch <code>main</code>.</li>
+<li><span>Vercel</span><b>Auto-deploy</b>Push to <code>main</code> goes to production; pull requests get previews.</li>
+<li><span>Verify</span><b>Check live</b>Route checker against the production URL.</li>
+</ol>
+
+<h2><span class="n">2</span>Status</h2>
+<div class="tw"><table>
+<thead><tr><th style="width:42%">Item</th><th style="width:16%">Status</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td><code>vercel.json</code>: clean URLs, cache and security headers</td><td><span class="chip done">Ready</span></td><td>Framework "Other", no build, output = root.</td></tr>
+<tr><td><code>.gitignore</code>, <code>.vercelignore</code>, <code>README.md</code></td><td><span class="chip done">Ready</span></td><td>README states that the app uses simulated data only.</td></tr>
+<tr><td><code>favicon.svg</code></td><td><span class="chip done">Ready</span></td><td>Link it from <code>index.html</code> (snippet in section 4).</td></tr>
+<tr><td><code>scripts/check-routes.cjs</code></td><td><span class="chip done">Tested</span></td><td>Opens all 10 routes and reports console errors, page errors, failed requests and HTTP 4xx/5xx responses.</td></tr>
+<tr><td>App files: <code>index.html</code>, <code>app.css</code>, <code>catalog.js</code>, <code>data.js</code>, <code>core.js</code>, <code>views.js</code></td><td><span class="chip blk">Missing</span></td><td>Not available in the cloud session. Add them to the repo root.</td></tr>
+<tr><td>Meta tags in <code>index.html</code></td><td><span class="chip todo">To do</span></td><td>Needs the app's <code>index.html</code>.</td></tr>
+<tr><td>GitHub repo and push</td><td><span class="chip todo">To do</span></td><td>Needs an authenticated <code>gh</code>.</td></tr>
+<tr><td>Vercel link, Git connection, production deploy</td><td><span class="chip todo">To do</span></td><td>Needs <code>vercel login</code>.</td></tr>
+</tbody></table></div>
+
+<h2><span class="n">3</span>Project layout</h2>
+<pre>schema-intelligence-prototype/
+├── index.html            app shell, hash routes
+├── app.css
+├── catalog.js            Schema.org type catalogue
+├── data.js               synthetic fixtures
+├── core.js               state, routing, helpers
+├── views.js              route views
+├── favicon.svg
+├── vercel.json
+├── .vercelignore         keeps scripts/ and README out of the deployment
+├── .gitignore            node_modules, .vercel, .DS_Store
+├── README.md
+├── docs/deployment-blueprint.html
+└── scripts/check-routes.cjs</pre>
+<p class="small">Routes: #overview, #analyze, #intelligence, #generator, #validator, #competitors, #geo, #review, #reports, #guide. Hash routes never reach the server, so no rewrites are needed.</p>
+
+<h2><span class="n">4</span>Configuration</h2>
+<div class="two">
+<div class="box"><h3>Security headers (all paths)</h3><p><code>X-Content-Type-Options: nosniff</code><br><code>Referrer-Policy: strict-origin-when-cross-origin</code><br><code>X-Frame-Options: DENY</code></p></div>
+<div class="box"><h3>Caching (.js and .css)</h3><p>Browser 5 minutes, CDN 1 day, plus <code>stale-while-revalidate</code>. Files are not fingerprinted, so a short browser cache keeps HTML and scripts in step after a deploy. Vercel clears its CDN cache on every deploy.</p></div>
+</div>
+<h3>Head tags for <code>index.html</code></h3>
+<pre>&lt;meta name="description" content="Schema Intelligence – a prototype pharma GEO agent that generates, validates and evidences JSON-LD. Simulated data only."&gt;
+&lt;meta property="og:title" content="Schema Intelligence – Pharma GEO agent"&gt;
+&lt;meta property="og:description" content="Prototype: generate, validate and evidence pharma structured data. Simulated data only."&gt;
+&lt;meta property="og:type" content="website"&gt;
+&lt;link rel="icon" href="favicon.svg" type="image/svg+xml"&gt;</pre>
+<p class="small">Use relative paths without a leading slash (<code>app.css</code>, not <code>/app.css</code>) so the site works locally and on preview URLs alike.</p>
+
+<h2><span class="n">5</span>Runbook</h2>
+<p>Run these on your own computer, in the folder that holds the prototype.</p>
+<ol class="steps">
+<li><b>Add the deployment files.</b> Copy <code>vercel.json</code>, <code>.gitignore</code>, <code>.vercelignore</code>, <code>README.md</code>, <code>favicon.svg</code>, <code>docs/</code> and <code>scripts/</code> from branch <code>claude/focused-hawking-13mgt4</code> of <code>pharma-geo-agents</code>, and paste the head tags into <code>index.html</code>.</li>
+<li><b>Check locally.</b>
+<pre>npx serve .</pre>
+<pre>npm i -D playwright && npx playwright install chromium</pre>
+<pre>node scripts/check-routes.cjs http://localhost:3000</pre></li>
+<li><b>Log in to GitHub and create the repo.</b>
+<pre>gh auth login</pre>
+<pre>git init -b main && git add -A && git commit -m "Initial commit: Schema Intelligence prototype"</pre>
+<pre>gh repo create schema-intelligence-prototype --private --source=. --remote=origin --push</pre></li>
+<li><b>Log in to Vercel and link.</b>
+<pre>npm i -g vercel</pre>
+<pre>vercel login</pre>
+<pre>vercel link</pre>
+<p class="small">When asked, choose "Other" as the framework, leave the build command empty and keep the output directory as <code>.</code>.</p></li>
+<li><b>Connect the GitHub repo</b> so pushes to <code>main</code> deploy to production and pull requests get previews.
+<pre>vercel git connect</pre></li>
+<li><b>Deploy to production</b> and note the URL it prints.
+<pre>vercel --prod</pre></li>
+<li><b>Verify the live site.</b>
+<pre>node scripts/check-routes.cjs https://YOUR-PROJECT.vercel.app</pre></li>
+</ol>
+
+<h2><span class="n">6</span>Shipping updates</h2>
+<div class="note ok"><p><b>Production:</b> commit and push to <code>main</code>; Vercel deploys within a minute or two.</p>
+<p><b>Review first:</b> push a branch and open a pull request; Vercel comments with a preview URL. Merge to release.</p>
+<p><b>Rollback:</b> promote an earlier deployment in the Vercel dashboard, or run <code>vercel rollback</code>.</p></div>
+
+<h2><span class="n">7</span>Guardrails</h2>
+<div class="two">
+<div class="box"><h3>Data</h3><p>Synthetic fixtures only. No client pages, patient data, credentials or API keys in the repository or the deployment.</p></div>
+<div class="box"><h3>Access</h3><p>The repo is private. The Vercel URL is public by default; turn on Vercel Deployment Protection if the prototype should stay internal.</p></div>
+</div>
+
+<footer><p>Prototype deployment blueprint. The app uses simulated data only and makes no live crawling or AI calls.</p></footer>
+</main>
+</body>
+</html>
