@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Schema Intelligence logic</title>
+<meta name="description" content="How the Schema Intelligence pharma GEO prototype works: audit workflow, schema health score, generator, validator, GEO checks and pharma guardrails.">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<style>
+:root{--ink:#1c2836;--soft:#4c5b6b;--paper:#fff;--page:#eef1f4;--rule:#d8dee5;--tint:#f3f6f8;
+ --blue:#1d5f7a;--blue-tint:#e6f0f4;--green:#2c7352;--green-tint:#e7f3ec;--amber:#9a6412;--amber-tint:#fbf3e4;--red:#a2413a;--red-tint:#f8e9e7;--violet:#5b4b8a;--violet-tint:#efecf6;
+ --serif:"Iowan Old Style","Palatino Linotype",Palatino,Charter,Georgia,serif;
+ --sans:"Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
+ --mono:ui-monospace,"SFMono-Regular",Consolas,Menlo,monospace;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--ink:#e3e8ee;--soft:#a9b5c2;--paper:#18202a;--page:#10161d;--rule:#2f3a47;--tint:#1f2934;
+ --blue:#7fb8d1;--blue-tint:#1b2f3a;--green:#7cc7a0;--green-tint:#1a2e25;--amber:#e2b261;--amber-tint:#2e261a;--red:#e08a83;--red-tint:#33201e;--violet:#b3a5e0;--violet-tint:#26223a;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:15.5px/1.6 var(--sans)}
+main{max-width:980px;margin:32px auto;background:var(--paper);padding:56px 64px 40px}
+h1,h2,h3{font-family:var(--serif);font-weight:600;line-height:1.2}
+h1{font-size:34px;margin:0 0 8px}
+h2{font-size:23px;margin:46px 0 12px;padding-top:18px;border-top:1px solid var(--rule);display:flex;gap:14px;align-items:baseline}
+h2 .n{font-family:var(--sans);font-size:14px;font-weight:700;color:var(--blue);min-width:22px}
+h3{font-size:17px;margin:22px 0 8px}
+p{margin:0 0 12px;max-width:78ch}
+ul{margin:0 0 12px;padding-left:20px}li{margin:0 0 4px}
+.sub{color:var(--soft);margin:0}.meta{color:var(--soft);font-size:13.5px;margin-top:12px}
+.small{font-size:13px;color:var(--soft)}
+.lead{margin:24px 0 8px;border-left:5px solid var(--blue);background:var(--blue-tint);padding:16px 22px}
+.lead p{margin:0;font-family:var(--serif);font-size:17px;max-width:none}
+.note{border-left:3px solid var(--amber);background:var(--amber-tint);padding:11px 15px;margin:14px 0;font-size:14px}
+.note.ok{border-left-color:var(--green);background:var(--green-tint)}
+.note.stop{border-left-color:var(--red);background:var(--red-tint)}
+.note p{max-width:none;margin:0 0 6px}.note p:last-child{margin:0}
+code,pre,.mono{font-family:var(--mono);font-size:12.5px}
+code{background:var(--tint);padding:1px 5px;border:1px solid var(--rule);word-break:break-word}
+pre{background:var(--tint);border:1px solid var(--rule);padding:12px 14px;overflow-x:auto;line-height:1.5;margin:6px 0 14px}
+.formula{font-family:var(--serif);font-size:18px;background:var(--tint);border:1px solid var(--rule);padding:14px 18px;margin:10px 0 14px}
+.formula b{color:var(--blue)}
+.tw{overflow-x:auto;margin:12px 0}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-weight:600;color:var(--soft);font-size:12.5px;border-bottom:2px solid var(--ink)}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.chip{display:inline-block;font-size:12px;font-weight:600;padding:1px 8px;border-radius:2px;white-space:nowrap}
+.c-crit{background:var(--red-tint);color:var(--red)}.c-high{background:var(--amber-tint);color:var(--amber)}.c-med{background:var(--violet-tint);color:var(--violet)}.c-ok{background:var(--green-tint);color:var(--green)}.c-n{background:var(--tint);color:var(--soft)}
+ol.flow{list-style:none;padding:0;margin:16px 0;display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--rule)}
+ol.flow li{padding:14px 16px;border-right:1px solid var(--rule);font-size:14px;margin:0}
+ol.flow li:last-child{border-right:0}
+ol.flow span{display:block;font-size:12px;font-weight:700;color:var(--blue)}
+ol.flow b{display:block;font-family:var(--serif);font-size:17px;font-weight:600;margin:2px 0 4px}
+ol.status{list-style:none;padding:0;margin:6px 0 12px;display:flex;flex-wrap:wrap;gap:4px;font-size:13px}
+ol.status li{padding:3px 10px;background:var(--tint);border:1px solid var(--rule);margin:0}
+ol.status li:not(:last-child)::after{content:" →";color:var(--soft)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:12px 0}
+.box{border:1px solid var(--rule);padding:14px 18px}.box h3{margin-top:0}.box p,.box li{font-size:14.5px}.box p:last-child,.box ul:last-child{margin-bottom:0}
+.weights{display:flex;border:1px solid var(--rule);margin:8px 0 12px;font-size:12px}
+.weights span{padding:6px 8px;border-right:1px solid var(--paper);background:var(--blue);color:var(--paper);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.weights span:nth-child(4){background:var(--green)}
+nav.toc{display:flex;flex-wrap:wrap;gap:6px 16px;margin:20px 0 0;font-size:14px}
+nav.toc a{color:var(--blue);text-decoration:none}nav.toc a:hover{text-decoration:underline}
+a{color:var(--blue)}
+footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--rule);font-size:12.5px;color:var(--soft)}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+@media (max-width:720px){main{margin:0;padding:28px 16px}h1{font-size:27px}.two{grid-template-columns:1fr}ol.flow{grid-template-columns:1fr 1fr}ol.flow li{border-bottom:1px solid var(--rule)}}
+@media print{body{background:#fff}main{margin:0;padding:0;max-width:none}h2{break-after:avoid}pre,table,.note,.box{break-inside:avoid}nav.toc{display:none}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>Schema Intelligence logic</h1>
+<p class="sub">How the pharma GEO agent prototype decides, scores, generates and validates structured data</p>
+<p class="meta">Logic reference for the fixed UI prototype (<code>index.html</code>) and the agent skills in <code>.claude/skills/</code> · 11 December 2026</p>
+</header>
+
+<div class="lead"><p>One rule source (the Pharma Schema Repository) feeds three engines: the generator builds evidence-backed JSON-LD, the validator checks it in layers and blocks compliance risks, and the audit scores every page by correct ÷ expected properties. Every number below was produced by running the prototype on its sample data.</p></div>
+
+<nav class="toc" aria-label="Sections"><a href="#s1">Scope</a><a href="#s2">Architecture</a><a href="#s3">Data model</a><a href="#s4">Repository</a><a href="#s5">Audit workflow</a><a href="#s6">Health score</a><a href="#s7">Generator</a><a href="#s8">Validator</a><a href="#s9">GEO checks</a><a href="#s10">Competitors</a><a href="#s11">Limitations</a><a href="#s12">Skills</a></nav>
+
+<h2 id="s1"><span class="n">1</span>Scope and boundaries</h2>
+<div class="two">
+<div class="box"><h3>What it does</h3><ul><li>Audits a domain, URL list or single page for structured-data quality.</li><li>Recommends schema types per page from page purpose and visible content.</li><li>Generates JSON-LD where every value has a source.</li><li>Validates markup in layers, offers safe fixes and blocks compliance risks.</li><li>Routes findings to technical confirmation or MLR approval.</li></ul></div>
+<div class="box"><h3>What it never does</h3><ul><li>Invent dosing, indications, efficacy, safety, approvals, dates, prices or authors.</li><li>Analyse login-gated pages or collect patient data.</li><li>Publish markup or approve claims.</li><li>Claim that markup guarantees AI citations or rankings.</li></ul></div>
+</div>
+<p class="small">The sample brand (Cardivex, velostatin, Velora Pharma, Inc., <code>www.cardivex.example</code>), its people, studies and competitors are all fictional. There is no live crawl or AI call.</p>
+
+<h2 id="s2"><span class="n">2</span>Architecture</h2>
+<p>A single static page with seven inline script modules and hash-based routing. State lives in memory, plus two <code>localStorage</code> keys.</p>
+<div class="tw"><table>
+<thead><tr><th style="width:20%">Module</th><th>Responsibility</th></tr></thead>
+<tbody>
+<tr><td class="mono">catalog.js</td><td>Schema.org type catalogue copied from the original blueprint (category, type, usage rule).</td></tr>
+<tr><td class="mono">data.js</td><td>Sample data: 12 pages, 1 gated page, 25 issues, competitors, history, review queue, vocabulary subset, gated properties, enumerations, claim pattern, Google rules, scenarios, type definitions.</td></tr>
+<tr><td class="mono">core.js</td><td>Shared engine: state, the repository rules, field defaults, <code>buildGraph</code>, schema health, <code>validate</code>, auto-fixes, markup diff, GEO checks.</td></tr>
+<tr><td class="mono">views.js</td><td>Schema Validator and Competitor Analysis views, page drawer, health explanation, context bar and step footer.</td></tr>
+<tr><td class="mono">projects.js</td><td>Dashboard, New audit, Projects list and the four-step project workspace. Saves to <code>si-audits-v4</code>.</td></tr>
+<tr><td class="mono">gen.js</td><td>Schema Generator: type picker, field editor, live preview, versioned saves (<code>si-schemas-v1</code>), hand-off to the validator.</td></tr>
+<tr><td class="mono">repository + shell</td><td>Pharma Schema Repository reference page, navigation, tooltips and the router.</td></tr>
+</tbody></table></div>
+<h3>Routes</h3>
+<div class="tw"><table>
+<thead><tr><th style="width:26%">Hash</th><th>View</th></tr></thead>
+<tbody>
+<tr><td class="mono">#dashboard</td><td>Latest completed audit KPIs, trend, audits needing attention (default route)</td></tr>
+<tr><td class="mono">#new-audit</td><td>Create an audit (also reached from <code>#new-project</code>)</td></tr>
+<tr><td class="mono">#projects</td><td>All audits with filters, search and comparison</td></tr>
+<tr><td class="mono">#projects/&lt;id&gt;</td><td>Project workspace (old <code>#audit/…</code> links redirect here)</td></tr>
+<tr><td class="mono">#generator</td><td>Schema Generator (step 1 of 2 in Schema tools)</td></tr>
+<tr><td class="mono">#validator</td><td>Schema Validator (step 2 of 2)</td></tr>
+<tr><td class="mono">#pharma-repository</td><td>Pharma Schema Repository reference</td></tr>
+<tr><td class="mono">#competitors</td><td>Optional competitor benchmark</td></tr>
+</tbody></table></div>
+<p class="small">Unknown hashes fall back to the dashboard. If a view throws an error, it is logged and an inline error message replaces the view, so the rest of the app keeps working.</p>
+
+<h2 id="s3"><span class="n">3</span>Data model</h2>
+<div class="two">
+<div class="box"><h3>Page</h3><p class="mono" style="font-size:12.5px">id, path, title, pageType, template, audience (Patient | Clinician | General), existing types, rendered (raw | js), http, robots, canonical, h1, entities, visible text, crumbs, faq pairs, existingJson, recommend {primary, supporting}, ev {"Type.prop": {v, src}}</p></div>
+<div class="box"><h3>Finding</h3><p class="mono" style="font-size:12.5px">id, page, sev (critical | high | medium | low | info), layer, title, why, fix, adds [types the fix adds], props [Type.prop the fix corrects]</p></div>
+</div>
+<h3>Value states</h3>
+<div class="tw"><table>
+<thead><tr><th style="width:22%">State</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><span class="chip c-ok">Detected</span></td><td>Found in the visible content; the source (CSS selector or location) is stored with it.</td></tr>
+<tr><td><span class="chip c-n">Pre-filled</span></td><td>From the approved brand profile (organisation, website, brand, molecule), not from the page.</td></tr>
+<tr><td><span class="chip c-med">Edited</span></td><td>Changed by the user; the original value is kept and can be restored.</td></tr>
+<tr><td><span class="chip c-high">Approval required</span></td><td>Gated medical property; left empty unless an approved source exists; needs MLR sign-off.</td></tr>
+</tbody></table></div>
+
+<h2 id="s4"><span class="n">4</span>Pharma Schema Repository: the single rule source</h2>
+<p>The Repository page, the generator and the validator all read the same lists: <code>REPO_GROUPS</code> (34 types in 8 groups), <code>REQ</code> (required properties), <code>REPO_APPROVAL</code> (approval-required types), <code>D.gated</code>, <code>D.enums</code>, <code>D.claimWords</code> and <code>D.google</code>. The full tables are in the <code>pharma-schema-repository</code> skill.</p>
+<div class="tw"><table>
+<thead><tr><th style="width:34%">Group</th><th>Types</th></tr></thead>
+<tbody>
+<tr><td>Product &amp; drug identity</td><td class="mono">Drug, DrugClass, DrugStrength, Substance</td></tr>
+<tr><td>Dosing, indications &amp; safety</td><td class="mono">DoseSchedule, ApprovedIndication, DrugLegalStatus, MedicalContraindication</td></tr>
+<tr><td>Disease education &amp; diagnostics</td><td class="mono">MedicalCondition, MedicalSignOrSymptom, MedicalRiskFactor, MedicalTest, DiagnosticProcedure</td></tr>
+<tr><td>Clinical trials &amp; evidence</td><td class="mono">MedicalTrial, MedicalObservationalStudy, MedicalScholarlyArticle, MedicalGuideline, Dataset</td></tr>
+<tr><td>HCP &amp; patient content</td><td class="mono">MedicalWebPage, MedicalAudience, FAQPage, VideoObject</td></tr>
+<tr><td>Organizations, clinicians &amp; reviewers</td><td class="mono">Organization, Person, MedicalOrganization, MedicalClinic, Physician</td></tr>
+<tr><td>Savings &amp; patient access</td><td class="mono">WebPage, DrugCost, ContactPoint</td></tr>
+<tr><td>Website structure &amp; navigation</td><td class="mono">WebSite, BreadcrumbList, CollectionPage, AboutPage</td></tr>
+</tbody></table></div>
+<div class="two">
+<div class="box"><h3>Approval-required types</h3><p class="mono">DoseSchedule, ApprovedIndication, DrugLegalStatus, MedicalContraindication, DrugCost</p></div>
+<div class="box"><h3>Gated properties (22)</h3><p class="mono" style="font-size:12px">doseSchedule, warning, legalStatus, clinicalPharmacology, mechanismOfAction, pregnancyCategory, pregnancyWarning, breastfeedingWarning, foodWarning, alcoholWarning, overdosage, interactingDrug, contraindication, adverseOutcome, seriousAdverseOutcome, indication, maximumIntake, possibleTreatment, drug*, cost, costPerUnit, labelDetails</p><p class="small">* not gated on DrugClass</p></div>
+</div>
+
+<h2 id="s5"><span class="n">5</span>Audit workflow</h2>
+<ol class="flow">
+<li><span>Step 1</span><b>Setup</b>Domains in scope, scope mode, market, brand profile.</li>
+<li><span>Step 2</span><b>Page retrieval</b>Resolve each URL; exclude invalid, out-of-scope and gated URLs.</li>
+<li><span>Step 3</span><b>Schema validation</b>Validate each page and raise findings.</li>
+<li><span>Step 4</span><b>Findings review</b>Technical confirmation or MLR approval, then complete.</li>
+</ol>
+<h3>URL resolution (first match wins)</h3>
+<ol>
+<li>Not a valid URL → excluded.</li>
+<li>Host (ignoring <code>www.</code>) not in the domains in scope → excluded.</li>
+<li>Login-gated path (sample: <code>/hcp/portal/</code>, HTTP 302 to <code>/hcp/verify</code>) → excluded: “the agent only analyses authorised public pages”.</li>
+<li>Otherwise retrieved. Sitemap mode = the 12 public pages plus the gated one, which is then excluded.</li>
+</ol>
+<h3>Audit statuses</h3>
+<ol class="status"><li>Draft</li><li>In progress</li><li>Paused</li><li>Review pending</li><li>Completed</li></ol>
+<ul>
+<li>Progress is saved after every page. Pausing, or closing the page mid-run, sets the audit to <b>Paused</b>; resuming continues from the next URL.</li>
+<li>Only one audit runs at a time: starting another pauses the current one.</li>
+<li>At the end of validation, step 4 opens, the status becomes Review pending and a metrics snapshot is stored.</li>
+<li><b>Decisions:</b> pharma-layer findings need “Record MLR approval”; every other finding needs “Confirm”. A decision can be undone until the audit is completed.</li>
+<li>An audit can be completed with undecided findings after a confirmation prompt. They are reported as <b>No decision</b>.</li>
+<li>Change requests follow: Detected → Drafted → Review → Approved → Implemented → Verified (or reopened).</li>
+</ul>
+
+<h2 id="s6"><span class="n">6</span>Schema health score</h2>
+<div class="formula">Schema health = <b>correct</b> properties ÷ <b>expected</b> properties<br><span class="small">Coverage = present ÷ expected · Accuracy = correct ÷ present</span></div>
+<div class="tw"><table>
+<thead><tr><th style="width:18%">Term</th><th>Rule</th></tr></thead>
+<tbody>
+<tr><td><b>Expected</b></td><td>Properties of the page's recommended types (primary + supporting) that have content: detected on the page or set in the brand profile. No content on the page means not expected. Gated properties are excluded. Page-node properties are counted once. BreadcrumbList counts the visible trail; FAQPage counts the visible questions.</td></tr>
+<tr><td><b>Present</b></td><td>Found on a markup node of that type. Any page type (MedicalWebPage, WebPage, FAQPage, …) satisfies page properties.</td></tr>
+<tr><td><b>Correct</b></td><td>Present, and every token of the expected value appears in the markup value (case-insensitive; schema.org prefixes and dash variants are normalised; <code>@id</code> references resolve to the referenced node's name). FAQ is correct only when the marked-up questions match the visible ones exactly. The same <code>@id</code> with different values is counted as wrong.</td></tr>
+<tr><td><b>Site</b></td><td>Correct and expected are summed across pages. Organization and WebSite properties are counted once for the domain, taking the best result on any page.</td></tr>
+</tbody></table></div>
+<div class="note"><p><b>Compliance does not reduce the score; it blocks the page.</b> A page can therefore have reasonable health and still be Blocked.</p></div>
+<h3>Page status ladder (first match wins)</h3>
+<div class="tw"><table>
+<thead><tr><th style="width:36%">Condition</th><th>Status</th></tr></thead>
+<tbody>
+<tr><td>Open critical finding in the pharma layer</td><td><span class="chip c-crit">Blocked – medical conflict</span></td></tr>
+<tr><td>No markup on the page</td><td><span class="chip c-n">No markup</span></td></tr>
+<tr><td>Any open critical finding</td><td><span class="chip c-crit">Critical errors</span></td></tr>
+<tr><td>Any open high finding</td><td><span class="chip c-high">Needs work</span></td></tr>
+<tr><td>Any open medium finding</td><td><span class="chip c-med">Minor issues</span></td></tr>
+<tr><td>Otherwise</td><td><span class="chip c-ok">Healthy</span></td></tr>
+</tbody></table></div>
+<h3>Worked result: sample site before fixes</h3>
+<div class="tw"><table>
+<thead><tr><th>Page</th><th class="num">Correct / expected</th><th class="num">Health</th><th>Status</th></tr></thead>
+<tbody>
+<tr><td class="mono">/</td><td class="num">4 / 7</td><td class="num">57%</td><td><span class="chip c-ok">Healthy</span></td></tr>
+<tr><td class="mono">/cardivex/</td><td class="num">2 / 14</td><td class="num">14%</td><td><span class="chip c-high">Needs work</span></td></tr>
+<tr><td class="mono">/cardivex/prescribing-information/</td><td class="num">0 / 13</td><td class="num">0%</td><td><span class="chip c-crit">Critical errors</span></td></tr>
+<tr><td class="mono">/cardivex/important-safety-information/</td><td class="num">1 / 7</td><td class="num">14%</td><td><span class="chip c-crit">Blocked – medical conflict</span></td></tr>
+<tr><td class="mono">/patients/high-cholesterol/</td><td class="num">2 / 12</td><td class="num">17%</td><td><span class="chip c-med">Minor issues</span></td></tr>
+<tr><td class="mono">/patients/faq/</td><td class="num">0 / 4</td><td class="num">0%</td><td><span class="chip c-crit">Blocked – medical conflict</span></td></tr>
+<tr><td class="mono">/hcp/clinical-studies/</td><td class="num">0 / 17</td><td class="num">0%</td><td><span class="chip c-n">No markup</span></td></tr>
+<tr><td class="mono">/hcp/dosing/</td><td class="num">2 / 10</td><td class="num">20%</td><td><span class="chip c-high">Needs work</span></td></tr>
+<tr><td class="mono">/resources/how-cardivex-works/</td><td class="num">2 / 8</td><td class="num">25%</td><td><span class="chip c-high">Needs work</span></td></tr>
+<tr><td class="mono">/about/leadership/</td><td class="num">1 / 7</td><td class="num">14%</td><td><span class="chip c-high">Needs work</span></td></tr>
+<tr><td class="mono">/savings/</td><td class="num">0 / 5</td><td class="num">0%</td><td><span class="chip c-high">Needs work</span></td></tr>
+<tr><td class="mono">/cardivex/how-to-take/</td><td class="num">1 / 7</td><td class="num">14%</td><td><span class="chip c-ok">Healthy</span></td></tr>
+<tr><td><b>Site</b> (Organization and WebSite counted once)</td><td class="num"><b>14 / 101</b></td><td class="num"><b>14%</b></td><td class="small">Coverage of key types 45% · 4 critical · 8 high · 39 opportunities · GEO 30%</td></tr>
+</tbody></table></div>
+<p class="small">Status reflects open findings and health reflects property coverage, so <code>/cardivex/how-to-take/</code> is “Healthy” at 14%. Show both values side by side.</p>
+
+<h2 id="s7"><span class="n">7</span>Schema Generator</h2>
+<h3>Type selection</h3>
+<ul>
+<li>The picker groups every type by repository group (others go under “Other Schema.org types”). For the current page, each type is tagged <i>Missing · recommended</i>, <i>Present · valid</i>, <i>Present · needs correction</i> or <i>Present · not recommended</i>, with the content that supports it.</li>
+<li><b>Context mode</b> adds the page node (MedicalWebPage, or WebPage/AboutPage for General-audience pages), WebSite, Organization and, except on the homepage, BreadcrumbList.</li>
+<li><code>proposedFor</code> keeps a recommended type only if at least one of its values was detected. Page types, Organization, WebSite, BreadcrumbList and FAQPage are always kept. Empty entities are never generated.</li>
+</ul>
+<h3>Value precedence</h3>
+<ol>
+<li>Page evidence (<code>ev["Type.prop"]</code>) with its source.</li>
+<li>For page nodes: canonical URL → <code>url</code>; <code>&lt;title&gt;</code> → <code>name</code>.</li>
+<li>Approved brand profile: Organization name/url, WebSite name/url, Drug name, nonProprietaryName, activeIngredient.</li>
+<li>Otherwise empty. Gated fields stay empty without an approved source.</li>
+</ol>
+<h3>Graph construction and @id scheme</h3>
+<pre>{BASE}/#organization            one Organization for the site
+{BASE}/#website                 WebSite, publisher → organization
+{BASE}/cardivex/#drug           one Drug @id shared by product, PI and HCP pages
+{page}#webpage                  page node, isPartOf → website
+{page}#condition | #study | #video | #reviewer | #breadcrumb
+{page}#{type}                   any other type</pre>
+<ul>
+<li>Page <code>mainEntity</code> → Drug. MedicalCondition goes in <code>about</code> if a Drug exists, otherwise in <code>mainEntity</code>. Study → <code>about</code>; video → <code>mainEntity</code> when nothing else is.</li>
+<li><code>Drug.manufacturer</code> → organisation @id. DrugStrength is nested in <code>availableStrength</code>, one object per listed strength, with a numeric value.</li>
+<li>FAQ <code>mainEntity</code> contains only the visible Q&amp;A pairs. BreadcrumbList is built from the visible trail, never from the URL alone.</li>
+<li>Enumerations are written as full schema.org URLs (<code>PrescriptionOnly</code>, trial design, status).</li>
+</ul>
+<h3>Editing, saving, hand-off</h3>
+<ul>
+<li>Preview lines are marked as new or changed compared with the live markup, or edited by the user. A property-level diff lists new entities, type changes, and added, changed and removed properties.</li>
+<li>Generate reports any required values that are still missing; it never fills them.</li>
+<li>Saves are numbered per page and type; an unchanged save does not create a version. Saves made from a project are written to that project's log.</li>
+<li>Validate sends the current JSON-LD, including unsaved edits, to the validator. Invalid JSON is rejected before the hand-off.</li>
+</ul>
+<div class="note ok"><p><b>Check:</b> the generated product-page graph (MedicalWebPage, Drug, Organization, BreadcrumbList, MedicalCondition) validates at <b>100</b>, not blocked. Its only finding is info: the WebSite reference is defined on the homepage.</p></div>
+
+<h2 id="s8"><span class="n">8</span>Schema Validator</h2>
+<p>Accepts a bare JSON object, an array, or a <code>&lt;script type="application/ld+json"&gt;</code> block. Visible text, title, H1, evidence values, breadcrumbs and the brand profile together form the <b>approved corpus</b> that values are checked against.</p>
+<div class="tw"><table>
+<thead><tr><th style="width:17%">Layer</th><th>Checks (severity)</th><th style="width:24%">Safe fix</th></tr></thead>
+<tbody>
+<tr><td>Syntax</td><td>Unparseable JSON (critical: stop, score 0) · missing @context (high) · non-Schema.org context (medium) · http context or top-level array (low)</td><td>Remove trailing commas · add @context · use https</td></tr>
+<tr><td>Vocabulary</td><td>Unknown type (high) · property not allowed for the type or its parents (high) · relative URL, non-ISO date or duration, invalid enumeration value (medium)</td><td>Remove the property</td></tr>
+<tr><td>Repository</td><td>A top-level node is missing a required property (high)</td><td>Add from page evidence, only if not gated</td></tr>
+<tr><td>Google</td><td>A Google-required property is missing (high) · medical types reported as “no rich result”</td><td>Add from page evidence</td></tr>
+<tr><td>Pharma</td><td>Gated property without evidence (critical; with evidence: info, MLR needed) · claim wording (critical) · off-label disease in description (critical) · Offer on an Rx page (high) · pregnancyCategory (medium)</td><td>Remove the property, question or Offer</td></tr>
+<tr><td>Content</td><td>Value differs from the page value (medium) · text not in the corpus (medium; a hidden Question is high) · Patient audience on an HCP page (high)</td><td>Use the page value · remove the question · set Clinician</td></tr>
+<tr><td>Relationships</td><td>Conflicting duplicate @id (high) · dangling reference (medium; info if defined on another page) · plain-text manufacturer (medium) · unlinked Organizations (medium)</td><td>Merge nodes · link by @id</td></tr>
+</tbody></table></div>
+<h3>Diagnostic score and blocking</h3>
+<p>Severity weights: critical 100 · high 50 · medium 25 · low 10 · info 0. Each finding reduces one of five buckets (each starting at 100, minimum 0). The score is the weighted sum:</p>
+<div class="weights"><span style="flex:20">Syntax 20%</span><span style="flex:20">Vocabulary 20%</span><span style="flex:15">Relevance 15%</span><span style="flex:30">Content 30%</span><span style="flex:15">Relationships 15%</span></div>
+<p class="small">Layer to bucket: pharma → Content; google, crawl and repository → Relevance. <b>Blocked</b> = any critical pharma finding, whatever the score. “Fix all” applies the first fixable non-info finding and re-validates, repeating up to 40 times until nothing changes.</p>
+<div class="note stop"><p><b>Worked example: safety page live markup.</b> Critical pharma (“safest” claim) → Content 0. High vocabulary (<code>dosage</code> is not a property) → Vocabulary 50. High repository (missing nonProprietaryName, activeIngredient) → Relevance 50. Medium relationships (plain-text manufacturer) → Relationships 75. Syntax 100.</p><p>Score = 100×.20 + 50×.20 + 50×.15 + 0×.30 + 75×.15 = <b>49 (48.75 rounded), Blocked</b>. The prescribing-information page scores 0 because its JSON does not parse.</p></div>
+
+<h2 id="s9"><span class="n">9</span>GEO readiness checks</h2>
+<div class="tw"><table>
+<thead><tr><th style="width:30%">Check</th><th>Pass condition</th><th style="width:16%">Sample result</th></tr></thead>
+<tbody>
+<tr><td>Crawl access</td><td>HTTP 200 and indexable; gated pages are skipped by design</td><td><span class="chip c-ok">Pass</span></td></tr>
+<tr><td>Raw HTML availability</td><td>JSON-LD in server HTML, not only injected by a tag manager</td><td><span class="chip c-high">Warn</span></td></tr>
+<tr><td>Canonical alignment</td><td>url / @id match the canonical URL</td><td><span class="chip c-ok">Pass</span></td></tr>
+<tr><td>Parseable markup</td><td>Every JSON-LD block parses</td><td><span class="chip c-crit">Fail</span></td></tr>
+<tr><td>Consistent organisation entity</td><td>One Organization @id with one name</td><td><span class="chip c-crit">Fail</span></td></tr>
+<tr><td>Main entity declared</td><td>Key pages declare mainEntity / about</td><td><span class="chip c-high">Warn</span></td></tr>
+<tr><td>Review transparency</td><td>Visible reviewer reflected in lastReviewed / reviewedBy</td><td><span class="chip c-high">Warn</span></td></tr>
+<tr><td>Markup matches visible content</td><td>No hidden or contradicting statements</td><td><span class="chip c-crit">Fail</span></td></tr>
+<tr><td>Cross-page drug identity</td><td>Same Drug @id on product, PI and HCP pages</td><td><span class="chip c-high">Warn</span></td></tr>
+<tr><td>Semantic structure</td><td>One H1; headings follow content</td><td><span class="chip c-ok">Pass</span></td></tr>
+</tbody></table></div>
+<p class="small">GEO readiness = passes ÷ checks = 3 / 10 = 30% in the sample. These are readiness signals; they do not measure actual LLM behaviour.</p>
+
+<h2 id="s10"><span class="n">10</span>Competitor benchmark</h2>
+<p>For each domain and type: 2 = on all sampled templates, 1 = on some, 0 = none. <b>Coverage</b> = Σ scores ÷ (types × 2). A <b>gap</b> is a type where you are below 2 and at least one competitor is ahead; gaps are ranked by the number of competitors ahead and link to the generator with the matching page preselected. Domains without sample data show placeholder values with a notice.</p>
+
+<h2 id="s11"><span class="n">11</span>Known limitations to resolve in production</h2>
+<div class="tw"><table>
+<thead><tr><th style="width:32%">Prototype behaviour</th><th>Production requirement</th></tr></thead>
+<tbody>
+<tr><td>Value checks are an if / else-if chain, so only one fires per string. On the safety page, the “safest” claim hides the off-label “high blood pressure” check; that conflict appears only through the sample finding I02.</td><td>Run every pharma and content check independently on each value.</td></tr>
+<tr><td>Property checks cover a 54-type vocabulary subset; other known types get an info note.</td><td>Import the versioned Schema.org vocabulary (domainIncludes / rangeIncludes, superseded terms, enum members).</td></tr>
+<tr><td>Claims are detected with a fixed regular expression, and the off-label check uses a fixed disease list.</td><td>A semantic claim classifier plus a market-specific approved-indication list, with MLR-owned rules.</td></tr>
+<tr><td>Two scores (property health and the validator diagnostic) can both appear as a percentage.</td><td>Always label which score is shown; never combine them.</td></tr>
+<tr><td>“Mark as resolved” simulates fixes by adding the finding's types and properties.</td><td>Re-crawl and re-validate to verify each fix.</td></tr>
+<tr><td>Evidence comes from sample selectors; there is no fetch or render.</td><td>An SSRF-safe fetcher, an isolated renderer for raw vs rendered HTML, and selector capture with timestamps.</td></tr>
+<tr><td>Data is stored in <code>localStorage</code> on one device.</td><td>Database with tenancy, audit history and review records.</td></tr>
+</tbody></table></div>
+
+<h2 id="s12"><span class="n">12</span>Agent skills</h2>
+<p>The prototype logic is packaged as Claude Code skills in this repository, so an agent applies the same rules as the UI.</p>
+<div class="tw"><table>
+<thead><tr><th style="width:32%">Skill</th><th>Covers</th><th style="width:22%">Prototype source</th></tr></thead>
+<tbody>
+<tr><td class="mono">pharma-schema-repository</td><td>Single rule source: groups, required and gated properties, approval types, enumerations, claim screening, Google eligibility, type guidance</td><td class="mono">REPO_GROUPS, REQ, D.gated, D.google</td></tr>
+<tr><td class="mono">pharma-schema-generator</td><td>Type selection, value precedence, @id scheme, linking, evidence table, hand-off</td><td class="mono">gen.js, buildGraph, defaultVal</td></tr>
+<tr><td class="mono">pharma-schema-validator</td><td>Layered checks, severities, safe fixes, diagnostic score, blocking</td><td class="mono">validate, applyFix, applyAll</td></tr>
+<tr><td class="mono">pharma-schema-audit</td><td>Scope and retrieval, statuses, health score, page status, GEO, MLR review, benchmark, report</td><td class="mono">projects.js, healthOf, geoChecks</td></tr>
+</tbody></table></div>
+
+<footer><p>Logic reference for a prototype that uses simulated data only. Scores and weights are internal diagnostics, not search or AI metrics. Structured data does not guarantee AI citations or rankings.</p></footer>
+</main>
+</body>
+</html>

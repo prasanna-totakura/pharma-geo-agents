@@ -58,7 +58,7 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--rule);font-si
 <header>
 <h1>Schema Intelligence deployment</h1>
 <p class="sub">Release blueprint for the Pharma GEO agent prototype: static site, GitHub and Vercel</p>
-<p class="meta">Reference document · 30 November 2026</p>
+<p class="meta">Reference document · updated 11 December 2026</p>
 </header>
 
 <div class="lead"><p>A vanilla HTML, CSS and JavaScript prototype, served as a static site from the repository root. GitHub holds the code; Vercel deploys <code>main</code> to production and every pull request to a preview URL. No build step and simulated data only.</p></div>
@@ -79,28 +79,28 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--rule);font-si
 <tr><td><code>.gitignore</code>, <code>.vercelignore</code>, <code>README.md</code></td><td><span class="chip done">Ready</span></td><td>README states that the app uses simulated data only.</td></tr>
 <tr><td><code>favicon.svg</code></td><td><span class="chip done">Ready</span></td><td>Link it from <code>index.html</code> (snippet in section 4).</td></tr>
 <tr><td><code>scripts/check-routes.cjs</code></td><td><span class="chip done">Tested</span></td><td>Opens all 10 routes and reports console errors, page errors, failed requests and HTTP 4xx/5xx responses.</td></tr>
-<tr><td>App files: <code>index.html</code>, <code>app.css</code>, <code>catalog.js</code>, <code>data.js</code>, <code>core.js</code>, <code>views.js</code></td><td><span class="chip blk">Missing</span></td><td>Not available in the cloud session. Add them to the repo root.</td></tr>
-<tr><td>Meta tags in <code>index.html</code></td><td><span class="chip todo">To do</span></td><td>Needs the app's <code>index.html</code>.</td></tr>
+<tr><td>App: <code>index.html</code> (fixed prototype, single file)</td><td><span class="chip done">Tested</span></td><td>All 8 routes load locally with no console or network errors.</td></tr>
+<tr><td>Meta tags and favicon link in <code>index.html</code></td><td><span class="chip done">Ready</span></td><td>description, og:title, og:description, og:type, icon.</td></tr>
+<tr><td>Logic document and agent skills</td><td><span class="chip done">Ready</span></td><td><code>docs/schema-intelligence-logic.html</code>, <code>.claude/skills/</code>.</td></tr>
 <tr><td>GitHub repo and push</td><td><span class="chip todo">To do</span></td><td>Needs an authenticated <code>gh</code>.</td></tr>
 <tr><td>Vercel link, Git connection, production deploy</td><td><span class="chip todo">To do</span></td><td>Needs <code>vercel login</code>.</td></tr>
 </tbody></table></div>
 
 <h2><span class="n">3</span>Project layout</h2>
 <pre>schema-intelligence-prototype/
-├── index.html            app shell, hash routes
-├── app.css
-├── catalog.js            Schema.org type catalogue
-├── data.js               synthetic fixtures
-├── core.js               state, routing, helpers
-├── views.js              route views
+├── index.html            whole app: inline CSS + catalog, data, core, views,
+│                         projects, gen and repository modules
 ├── favicon.svg
 ├── vercel.json
 ├── .vercelignore         keeps scripts/ and README out of the deployment
 ├── .gitignore            node_modules, .vercel, .DS_Store
 ├── README.md
-├── docs/deployment-blueprint.html
+├── docs/
+│   ├── deployment-blueprint.html
+│   └── schema-intelligence-logic.html
+├── .claude/skills/       pharma-schema-{repository,generator,validator,audit}
 └── scripts/check-routes.cjs</pre>
-<p class="small">Routes: #overview, #analyze, #intelligence, #generator, #validator, #competitors, #geo, #review, #reports, #guide. Hash routes never reach the server, so no rewrites are needed.</p>
+<p class="small">Routes: #dashboard, #new-audit, #projects, #projects/&lt;id&gt;, #generator, #validator, #pharma-repository, #competitors. Hash routes never reach the server, so no rewrites are needed.</p>
 
 <h2><span class="n">4</span>Configuration</h2>
 <div class="two">
@@ -118,7 +118,7 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--rule);font-si
 <h2><span class="n">5</span>Runbook</h2>
 <p>Run these on your own computer, in the folder that holds the prototype.</p>
 <ol class="steps">
-<li><b>Add the deployment files.</b> Copy <code>vercel.json</code>, <code>.gitignore</code>, <code>.vercelignore</code>, <code>README.md</code>, <code>favicon.svg</code>, <code>docs/</code> and <code>scripts/</code> from branch <code>claude/focused-hawking-13mgt4</code> of <code>pharma-geo-agents</code>, and paste the head tags into <code>index.html</code>.</li>
+<li><b>Get the project.</b> Everything, including the app, is on branch <code>claude/focused-hawking-13mgt4</code> of <code>pharma-geo-agents</code>. Copy its files into a new folder (without the <code>.git</code> directory).</li>
 <li><b>Check locally.</b>
 <pre>npx serve .</pre>
 <pre>npm i -D playwright && npx playwright install chromium</pre>

@@ -6,8 +6,8 @@ const { chromium } = require('playwright');
 (async () => {
 
 const base = (process.argv[2] || 'http://localhost:3000').replace(/\/$/, '');
-const routes = ['overview', 'analyze', 'intelligence', 'generator', 'validator',
-  'competitors', 'geo', 'review', 'reports', 'guide'];
+const routes = ['dashboard', 'new-audit', 'projects', 'projects/A-1201', 'generator', 'validator',
+  'pharma-repository', 'competitors'];
 
 const browser = await chromium.launch();
 let failures = 0;

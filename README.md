@@ -1,28 +1,41 @@
 # Schema Intelligence – Pharma GEO agent (prototype)
 
-A static, clickable prototype of a pharma structured-data agent: analyse a page, generate
-JSON-LD, validate it, review evidence, compare competitors, check GEO readiness and export
-reports.
+A static, clickable prototype of a pharma structured-data agent: run site audits, score schema
+health, generate evidence-backed JSON-LD, validate it, route findings to MLR review and
+benchmark competitors.
 
 > **Simulated data only.** Every page, schema, score and competitor in this prototype is
 > synthetic. No live website, crawler or AI API is contacted.
 
-Plain HTML, CSS and JavaScript with hash-based routing. No framework, no bundler, no build step.
+A single self-contained HTML file with hash-based routing: CSS and the seven script modules
+(catalog, data, core, views, projects, gen, repository) are inline. No framework, no bundler,
+no build step.
 
 | File | Purpose |
 | --- | --- |
-| `index.html` | App shell and entry point |
-| `app.css` | Styles |
-| `catalog.js` | Schema.org type catalogue |
-| `data.js` | Synthetic fixtures |
-| `core.js` | State, routing and helpers |
-| `views.js` | Route views |
+| `index.html` | The whole app |
 | `vercel.json` | Clean URLs, cache and security headers |
 | `scripts/check-routes.cjs` | Opens every route and reports console or network errors |
+| `docs/schema-intelligence-logic.html` | Logic reference: scoring, generator, validator, audit workflow |
 | `docs/deployment-blueprint.html` | Deployment and release blueprint |
+| `.claude/skills/` | Agent skills that apply the same rules as the app |
 
-Routes: `#overview`, `#analyze`, `#intelligence`, `#generator`, `#validator`, `#competitors`,
-`#geo`, `#review`, `#reports`, `#guide`.
+Routes: `#dashboard`, `#new-audit`, `#projects`, `#projects/<id>`, `#generator`, `#validator`,
+`#pharma-repository`, `#competitors`.
+
+Audits and saved schema versions are stored in the browser's `localStorage`
+(`si-audits-v4`, `si-schemas-v1`). Clear them to reset the sample workspace.
+
+## Agent skills
+
+| Skill | Purpose |
+| --- | --- |
+| `pharma-schema-repository` | Single rule source: in-scope types, required and gated properties, enumerations, claim screening, Google eligibility |
+| `pharma-schema-generator` | Evidence-backed JSON-LD for one page |
+| `pharma-schema-validator` | Layered validation, safe fixes, diagnostic score, blocking |
+| `pharma-schema-audit` | Audit workflow, schema health score, page status, GEO checks, MLR review |
+
+Change rules in `pharma-schema-repository` first, and keep them in step with `index.html`.
 
 ## Run locally
 
@@ -65,15 +78,3 @@ git add -A && git commit -m "Describe the change" && git push origin main
 ```
 
 Then check the live site with `node scripts/check-routes.cjs https://<your-domain>`.
-
-## Head tags
-
-`index.html` should include, inside `<head>`:
-
-```html
-<meta name="description" content="Schema Intelligence – a prototype pharma GEO agent that generates, validates and evidences JSON-LD. Simulated data only.">
-<meta property="og:title" content="Schema Intelligence – Pharma GEO agent">
-<meta property="og:description" content="Prototype: generate, validate and evidence pharma structured data. Simulated data only.">
-<meta property="og:type" content="website">
-<link rel="icon" href="favicon.svg" type="image/svg+xml">
-```
