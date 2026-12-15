@@ -120,6 +120,12 @@ export default function AuditClient({ id }: { id: string }) {
             {!running && ['queued', 'paused', 'running'].includes(a.displayStatus) && <button className="btn sm pri" onClick={run}><Icon name="scan" />{a.status === 'queued' ? 'Start' : 'Resume'}</button>}
             {!running && a.status === 'review' && <button className="btn sm pri" onClick={complete}>Complete review</button>}
             {a.status === 'complete' && <span className="small muted">Completed {new Date(a.completedAt).toLocaleString()}. Decisions are locked.</span>}
+            {s.pages.length > 0 && !running && <>
+              <Link className="btn sm" href={`/audits/${id}/report`}><Icon name="file" />Report</Link>
+              <a className="btn sm" href={`/api/audits/${id}/export?format=xlsx`} data-testid="export-xlsx"><Icon name="dl" />Excel</a>
+              <a className="btn sm" href={`/api/audits/${id}/export?format=csv`}><Icon name="dl" />CSV</a>
+              <a className="btn sm" href={`/api/audits/${id}/export?format=jsonld`} data-testid="export-jsonld"><Icon name="dl" />JSON-LD</a>
+            </>}
           </div>
         </div>
         {(running || pending > 0) && s.urls.length > 0 && <div className="meter" style={{ marginTop: 10 }}><i><u style={{ width: `${Math.round(((done + excluded) / s.urls.length) * 100)}%`, background: 'var(--brand)' }} /></i><b>{Math.round(((done + excluded) / s.urls.length) * 100)}%</b></div>}
