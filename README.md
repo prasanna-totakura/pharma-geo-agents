@@ -14,25 +14,21 @@ no cloud service. The Claude API is optional.
 
 - **Node.js 22 LTS** (20.9 or newer works). Download it from https://nodejs.org. Check your version with `node -v`.
 - **Git.** On a Mac it is installed with the Xcode command line tools (`xcode-select --install`). On Windows, use https://git-scm.com.
-- **Access to the private GitHub repository** `pharma-schema-intelligence`.
 
 ### 2. Clone and install
 
-**Mac (Terminal)**
+Until the app is merged into `main` (after production approval), it lives on the branch
+`claude/focused-hawking-13mgt4`. Clone that branch: `main` is still empty.
+
+**Mac (Terminal) and Windows (PowerShell): the same commands**
 
 ```bash
-git clone https://github.com/<your-account>/pharma-schema-intelligence.git
+git clone --branch claude/focused-hawking-13mgt4 https://github.com/prasanna-totakura/pharma-geo-agents.git pharma-schema-intelligence
 cd pharma-schema-intelligence
 npm install
 ```
 
-**Windows (PowerShell)**
-
-```powershell
-git clone https://github.com/<your-account>/pharma-schema-intelligence.git
-cd pharma-schema-intelligence
-npm install
-```
+Check that you are in the right place: the folder must contain `package.json`.
 
 ### 3. Set up `.env.local` (optional)
 
