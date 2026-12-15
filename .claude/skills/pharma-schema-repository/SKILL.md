@@ -21,8 +21,11 @@ duplicate or vary them in other skills; change them here. The logic is the same 
 3. **Markup describes visible content only.** No hidden FAQ questions, no statements the page
    does not make, no promotional or comparative language.
 4. **No commercial offers on prescription-medicine pages.** A savings or copay programme is a
-   `WebPage`, not `Product`/`Offer`.
-5. **Schema.org validity is not Google eligibility.** Report them separately.
+   `WebPage`, not `Product`/`Offer`. `Product` or `Offer` markup on a prescription-medicine page
+   (branded medicine, prescribing information, safety information, HCP dosing, savings/access)
+   is a **critical pharma finding and blocks the page**.
+5. **Schema.org validity is not Google eligibility.** Report them separately. Google findings
+   are shown as "Google eligibility" only and never change the diagnostic score.
 
 ## Repository groups (34 types)
 
@@ -104,7 +107,7 @@ Treat a string value as a promotional, comparative or absolute claim (critical, 
 when it matches:
 
 ```
-\b(cure[sd]?|guarantee[sd]?|safest|safer|best|miracle|no side effects|100%|works faster|better than|risk[- ]free|proven to)\b
+\b(?:(?:cure[sd]?|guarantee[sd]?|safest|safer|best|miracle|no side effects|works faster|better than|risk[- ]free|proven to)\b|100%)
 ```
 
 Treat a `description` as a possible off-label statement (critical) when it names a disease

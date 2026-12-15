@@ -226,3 +226,12 @@ __marimo__/
 node_modules/
 .vercel
 .DS_Store
+
+# App
+.env*
+!.env.example
+*.db
+.data/
+.next/
+next-env.d.ts
+*.tsbuildinfo

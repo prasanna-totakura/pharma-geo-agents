@@ -38,7 +38,8 @@ the **approved corpus**.
 - A required property is missing → high. Offer an auto-fix only if every missing value is in the
   page evidence and none is gated. Otherwise say the value must come from approved content.
 
-**4. Google eligibility** (reported separately from validity)
+**4. Google eligibility** (reported separately as "Google eligibility"; **not part of the
+diagnostic score** and never blocking)
 - Missing Google-required properties → high. Auto-fill only from page evidence.
 - Medical types → "Valid vocabulary; no Google rich result feature."
 
@@ -48,7 +49,8 @@ the **approved corpus**.
 - A promotional, comparative or absolute claim in any string → **critical** (fix: remove the
   property, or the whole Question if it is in an Answer).
 - A `description` naming a disease the page does not → **critical** (possible off-label).
-- `Offer` on a branded, PI, safety or savings page → high (fix: remove Offer).
+- `Product` or `Offer` on a prescription-medicine page (branded medicine, PI, safety, HCP dosing,
+  savings/access) → **critical** (blocks; fix: remove the Product/Offer node).
 - `pregnancyCategory` → medium (legacy categories).
 
 **6. Content consistency**
@@ -68,8 +70,7 @@ the **approved corpus**.
 - `manufacturer` given as plain text → medium (fix: link to `{"@id": organization}`).
 - Several unlinked Organization nodes with different names → medium.
 
-Run **all** applicable checks on each value. (The prototype stops at the first matching
-content or claim check per string; production should not. See logic doc section 11.)
+Run **all** applicable checks on each value, never just the first match (logic doc section 11).
 
 ## Severity, score and status
 
@@ -81,9 +82,11 @@ Each finding takes its weight off one of five buckets, each starting at 100 (min
 | --- | --- |
 | syntax → Syntax | 20% |
 | vocabulary → Vocabulary | 20% |
-| relevance, google, crawl, repository → Relevance | 15% |
+| relevance, crawl, repository → Relevance | 15% |
 | content, pharma → Content consistency | 30% |
 | relationships → Relationships | 15% |
+
+Google-layer findings are not scored: they appear only in the Google eligibility report.
 
 **Diagnostic score** = Σ bucket × weight, rounded. This is an internal diagnostic, not a search
 or AI score.
@@ -110,6 +113,10 @@ Findings: critical pharma (claim "safest"); high vocabulary (`dosage` is not a p
 repository (missing nonProprietaryName and activeIngredient); medium relationships (plain-text
 manufacturer). Buckets: syntax 100, vocabulary 50, relevance 50, content 0, relationships 75 →
 **score 49, Blocked**.
+
+Validated with the safety page as context, the off-label check also fires on the same
+description ("high blood pressure" is not on the page): a second critical pharma finding.
+The Content bucket is already 0, so the score stays 49, Blocked.
 
 Always end with: "Human review required. MLR approval is needed where gated or approval-type
 content is present. Full vocabulary validation is a separate step if only a subset was checked."
