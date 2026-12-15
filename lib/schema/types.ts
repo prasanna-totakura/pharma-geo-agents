@@ -13,7 +13,8 @@ export const LAYER_LABEL: Record<Layer, string> = {
 
 /** Where a value came from. Only `detected` and `approved` count as page evidence for fixes. */
 export type EvidenceSource = 'detected' | 'approved' | 'profile' | 'llm';
-export type Evidence = { value: string; selector: string; source: EvidenceSource; note?: string };
+/** `section`: the labelled page section a gated value came from (shown to MLR reviewers). */
+export type Evidence = { value: string; selector: string; source: EvidenceSource; note?: string; section?: string };
 
 export type Audience = 'Patient' | 'Clinician' | 'General';
 

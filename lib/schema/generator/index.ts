@@ -7,7 +7,7 @@ import type { PageContext } from '../types';
 import { nodesOf, typesOf, type JsonObj } from '../jsonld';
 
 export type RowState = 'Detected' | 'Pre-filled' | 'Approved' | 'Approval required' | 'Edited' | 'Empty';
-export type FieldRow = { type: string; prop: string; kind: Field['kind']; value: string; state: RowState; source: string; detectedValue?: string };
+export type FieldRow = { type: string; prop: string; kind: Field['kind']; value: string; state: RowState; source: string; detectedValue?: string; section?: string };
 export type Recommendation = { type: string; role: 'primary' | 'supporting'; label: 'Missing · recommended' | 'Present · valid' | 'Present · needs correction' };
 export type GenerateResult = {
   json: string; graph: JsonObj[]; types: string[]; rows: FieldRow[];
@@ -37,8 +37,8 @@ export function fieldRows(ctx: PageContext, types: string[], edits: Record<strin
       let row: FieldRow;
       if (gated) {
         row = e?.source === 'approved'
-          ? { type: t, prop: f.prop, kind: f.kind, value: e.value, state: 'Approved', source: e.selector }
-          : { type: t, prop: f.prop, kind: f.kind, value: '', state: e ? 'Approval required' : 'Empty', source: e ? e.selector : '', detectedValue: e?.value };
+          ? { type: t, prop: f.prop, kind: f.kind, value: e.value, state: 'Approved', source: e.selector, section: e.section }
+          : { type: t, prop: f.prop, kind: f.kind, value: '', state: e ? 'Approval required' : 'Empty', source: e ? e.selector : '', detectedValue: e?.value, section: e?.section };
       } else if (e && (e.source === 'detected' || e.source === 'approved')) row = { type: t, prop: f.prop, kind: f.kind, value: e.value, state: 'Detected', source: e.selector };
       else if (e && e.source === 'profile') row = { type: t, prop: f.prop, kind: f.kind, value: e.value, state: 'Pre-filled', source: e.selector };
       else row = { type: t, prop: f.prop, kind: f.kind, value: '', state: 'Empty', source: '' };

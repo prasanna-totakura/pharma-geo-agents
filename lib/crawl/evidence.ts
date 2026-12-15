@@ -4,6 +4,7 @@ import type { Evidence, Audience } from '../schema/types';
 import type { PageType } from '../schema/pageTypes';
 import type { Extracted, Segment } from './extract';
 import { DISEASE_RE } from '../schema/repository.config';
+import { gatedValues } from './sections';
 
 export type Profile = { brand?: string; molecule?: string; organisation?: string };
 type Ev = Record<string, Evidence>;
@@ -78,9 +79,8 @@ export function detectEvidence(url: string, origin: string, x: Extracted, pageTy
     if (rx) det('Drug.prescriptionStatus', 'PrescriptionOnly', rx.s.selector);
     const strengths = find(segs, /\b(?:strengths?|available (?:as|in))\b[^.]{0,60}?((?:\d+(?:\.\d+)?\s*(?:mg|mcg|g|mL)\s*(?:,|;|and|or|\/)?\s*){2,})/i);
     if (strengths) det('DrugStrength.strengthValue', strengths.m[1].replace(/\s*(and|or|\/)\s*/g, ', ').replace(/[,;\s]+$/, ''), strengths.s.selector);
-    // Gated: detected for MLR review, never output without approval.
-    const isi = segs.findIndex((s) => /^important safety information$/i.test(s.text) && /^h[1-4]$/.test(s.tag));
-    if (isi >= 0 && segs[isi + 1]) det('Drug.warning', segs[isi + 1].text, segs[isi + 1].selector, 'Gated: needs MLR approval before output');
+    // Gated: only from a clearly labelled section; recorded for MLR review, never output without approval.
+    for (const g of gatedValues(segs)) if (!ev[g.key]) ev[g.key] = { value: g.value, selector: g.selector, source: 'detected', section: g.section, note: `Gated: needs MLR approval before output. From the section "${g.section}".` };
   }
 
   // Condition / trial / video

@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { getDb, schema } from '@/lib/db';
-import { isGated } from '@/lib/schema/repository.config';
+import { isGatedField as isGated } from '@/lib/schema/repository.config';
 import { auditEditable, logEvent, recomputePage } from '@/lib/server/store';
 
 const Body = z.object({ key: z.string().regex(/^[A-Za-z]+\.[A-Za-z]+$/), reference: z.string().min(2).max(200) });

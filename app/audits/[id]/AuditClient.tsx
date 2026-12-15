@@ -251,13 +251,13 @@ function PageRows({ p, open, toggle, editable, setType, approve }: { p: any; ope
 }
 
 function GatedEvidence({ p, editable, approve }: { p: any; editable: boolean; approve: (id: string, key: string) => void }) {
-  const gated = (p.gated ?? []) as { key: string; value: string; source: string; note?: string }[];
+  const gated = (p.gated ?? []) as { key: string; value: string; source: string; note?: string; section?: string }[];
   if (!gated.length) return null;
   return (
     <div className="warnbox" style={{ marginTop: 10 }}>
       <b>Approval-gated values found on the page</b> (left out of generated markup until MLR approval):
       <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>{gated.map((g) => (
-        <li key={g.key}><span className="mono">{g.key}</span>: “{g.value.slice(0, 140)}{g.value.length > 140 ? '…' : ''}” <span className="pill n">{g.source === 'approved' ? 'MLR approved' : 'Approval required'}</span>
+        <li key={g.key}><span className="mono">{g.key}</span>: “{g.value.slice(0, 140)}{g.value.length > 140 ? '…' : ''}” {g.section && <span className="small muted">(source section: <b>{g.section}</b>) </span>}<span className="pill n">{g.source === 'approved' ? 'MLR approved' : 'Approval required'}</span>
           {editable && g.source !== 'approved' && <button className="lnk" onClick={() => approve(p.id, g.key)}>Record MLR approval</button>}</li>))}</ul>
     </div>
   );

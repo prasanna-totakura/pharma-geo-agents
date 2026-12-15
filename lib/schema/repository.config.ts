@@ -141,3 +141,6 @@ export const GUIDANCE: Record<string, string> = {
   BreadcrumbList: 'Built from the visible breadcrumb trail, never from the URL alone.',
   WebPage: 'Savings or access programmes are a WebPage, never Product/Offer.',
 };
+
+/** Gated property, or a gated field of an approval-type entity (e.g. ApprovedIndication.name). */
+export const isGatedField = (type: string, prop: string) => isGated(type, prop) || !!FIELDS[type]?.some((x) => x.prop === prop && x.kind === 'gated');

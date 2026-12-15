@@ -129,6 +129,8 @@ export function GeneratorClient() {
                     <tr key={k}><td className="mono small">{k}</td>
                       <td className="small">{gated ? <span className="muted">{r.state === 'Approved' ? r.value : r.detectedValue ? <>Found on page, awaiting MLR approval <button className="lnk" onClick={() => approve(k)}>Record MLR approval</button></> : '—'}</span>
                         : <input className="i" style={{ minHeight: 34, padding: '4px 8px', fontSize: 13 }} value={edits[k] ?? r.value} onChange={(e) => edit(r, e.target.value)} placeholder="Not on the page" />}
+                        {r.detectedValue && r.state === 'Approval required' && <div className="small" style={{ margin: '4px 0' }}>“{r.detectedValue.slice(0, 220)}{r.detectedValue.length > 220 ? '…' : ''}”</div>}
+                        {r.section && <div className="small" data-testid="section"><span className="lbl">Source section</span> {r.section}</div>}
                         {r.source && <div className="faint mono" style={{ fontSize: 11 }}>{r.source}</div>}</td>
                       <td><span className={`pill ${STATE_CLS[r.state]}`}>{r.state}</span></td></tr>
                   );

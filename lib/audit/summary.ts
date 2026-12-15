@@ -5,7 +5,7 @@ import { pageStatus, STATUS_CLASS, type PageStatus } from '@/lib/schema/score';
 import { siteHealth, type Health } from '@/lib/schema/health';
 import { recommend } from '@/lib/schema/generator';
 import { nodesOf, topNodes, typesOf, type JsonObj } from '@/lib/schema/jsonld';
-import { isGated, isPageType } from '@/lib/schema/repository.config';
+import { APPROVAL_TYPES, isGatedField as isGated, isPageType } from '@/lib/schema/repository.config';
 import { displayStatus, STATUS_LABEL } from './run';
 import type { Severity } from '@/lib/schema/types';
 
@@ -34,12 +34,14 @@ export async function auditSummary(auditId: string) {
     const rec = recommend(ctx);
     const present = new Set(nodesOf(parse(p.existingJsonld)).flatMap(({ n }) => typesOf(n)));
     const pagePresent = [...present].some(isPageType);
-    const missing = [...rec.primary, ...rec.supporting].filter((t) => !(present.has(t) || (isPageType(t) && pagePresent)));
+    const approvedFor = (t: string) => Object.entries(p.evidence as Record<string, { source: string }>).some(([k, e]) => k.startsWith(`${t}.`) && e.source === 'approved');
+    // Approval-type entities count as a gap only once MLR has approved their source value.
+    const missing = [...rec.primary, ...rec.supporting].filter((t) => !(present.has(t) || (isPageType(t) && pagePresent)) && (!APPROVAL_TYPES.has(t) || approvedFor(t)));
     return {
       id: p.id, url: p.finalUrl, path: new URL(p.finalUrl).pathname || '/', title: p.title, pageType: p.pageType, audience: p.audience, typeConfirmed: p.typeConfirmed,
       status, statusClass: STATUS_CLASS[status], score: p.score, health, recommended: rec, missing, present: [...present],
-      gated: Object.entries(p.evidence as Record<string, { value: string; source: string; note?: string }>)
-        .filter(([k, e]) => e?.value && isGated(k.split('.')[0], k.split('.')[1])).map(([key, e]) => ({ key, value: e.value, source: e.source, note: e.note })),
+          gated: Object.entries(p.evidence as Record<string, { value: string; source: string; note?: string; section?: string }>)
+        .filter(([k, e]) => e?.value && isGated(k.split('.')[0], k.split('.')[1])).map(([key, e]) => ({ key, value: e.value, source: e.source, note: e.note, section: e.section })),
       counts: (['critical', 'high', 'medium', 'low'] as Severity[]).map((s) => fs.filter((f) => f.severity === s && !CLOSED.has(f.state)).length),
     };
   });
