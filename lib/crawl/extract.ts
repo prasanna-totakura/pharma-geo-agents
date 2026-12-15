@@ -1,0 +1,105 @@
+// Page extraction with cheerio. Every value keeps a CSS selector so it can be traced and verified.
+// Crawled text is untrusted data: it is stored and matched, never executed or followed as instructions.
+import { load, type CheerioAPI } from 'cheerio';
+import type { AnyNode, Element } from 'domhandler';
+
+export type Segment = { id: string; selector: string; text: string; tag: string };
+export type Extracted = {
+  title: string; h1: string; canonical: string; metaDescription: string; siteName: string; noindex: boolean;
+  text: string; segments: Segment[];
+  crumbs: { name: string; url: string }[];
+  faq: { q: string; a: string; selector: string }[];
+  jsonld: string[]; links: string[];
+  hasPasswordField: boolean; iframes: { src: string; title: string; selector: string }[];
+  logo?: { url: string; selector: string };
+};
+
+const clean = (s: string) => s.replace(/\s+/g, ' ').trim();
+
+/** Short, stable-enough CSS path: nearest #id ancestor, then tag:nth-of-type steps. */
+export function selectorOf($: CheerioAPI, el: AnyNode): string {
+  const parts: string[] = [];
+  let cur: Element | null = el as Element;
+  while (cur && cur.type === 'tag' && cur.name !== 'html' && parts.length < 6) {
+    const id = cur.attribs?.id;
+    if (id && /^[A-Za-z][\w-]*$/.test(id)) { parts.unshift(`#${id}`); break; }
+    const parent = cur.parent as Element | null;
+    const same = parent && parent.children ? parent.children.filter((c) => c.type === 'tag' && (c as Element).name === cur!.name) : [];
+    parts.unshift(same.length > 1 ? `${cur.name}:nth-of-type(${same.indexOf(cur) + 1})` : cur.name);
+    cur = parent && parent.type === 'tag' ? parent : null;
+  }
+  return parts.join(' > ');
+}
+
+export function extract(html: string, pageUrl: string): Extracted {
+  const $ = load(html);
+  const abs = (h?: string) => { try { return h ? new URL(h, pageUrl).toString() : ''; } catch { return ''; } };
+  const jsonld = $('script[type="application/ld+json"]').map((_, e) => $(e).text().trim()).get().filter(Boolean);
+  const iframes = $('iframe[src]').map((_, e) => ({ src: abs($(e).attr('src')), title: clean($(e).attr('title') ?? ''), selector: selectorOf($, e) })).get();
+  const logoEl = $('header img[alt*="logo" i], img[class*="logo" i], a[class*="logo" i] img').first();
+  const logo = logoEl.length ? { url: abs(logoEl.attr('src')), selector: selectorOf($, logoEl[0]) } : undefined;
+  const hasPasswordField = $('input[type="password"]').length > 0;
+  const links = [...new Set($('a[href]').map((_, e) => abs($(e).attr('href'))).get().filter((u) => /^https?:/.test(u)).map((u) => u.replace(/#.*$/, '')))];
+
+  // Breadcrumb: visible trail only.
+  const crumbs: Extracted['crumbs'] = [];
+  const bc = $('nav[aria-label*="readcrumb" i], [class*="breadcrumb" i], ol[itemtype*="BreadcrumbList"]').first();
+  if (bc.length) {
+    bc.find('li, a').each((_, e) => {
+      const $e = $(e);
+      if (e.type === 'tag' && (e as Element).name === 'li' && $e.find('a').length) return; // the <a> inside is visited
+      const name = clean($e.text());
+      if (name && name.length < 80 && !crumbs.some((c) => c.name === name)) crumbs.push({ name, url: abs($e.attr('href')) || abs($e.find('a').attr('href')) || pageUrl });
+    });
+  }
+
+  // FAQ: <details><summary>, <dt>/<dd>, or question headings followed by an answer.
+  const faq: Extracted['faq'] = [];
+  $('details').each((_, e) => {
+    const q = clean($(e).find('summary').first().text());
+    const a = clean($(e).clone().find('summary').remove().end().text());
+    if (q.endsWith('?') && a) faq.push({ q, a, selector: selectorOf($, e) });
+  });
+  $('dt').each((_, e) => {
+    const q = clean($(e).text()); const a = clean($(e).next('dd').text());
+    if (q.endsWith('?') && a) faq.push({ q, a, selector: selectorOf($, e) });
+  });
+  $('h2, h3, h4, button').each((_, e) => {
+    const q = clean($(e).text());
+    if (!q.endsWith('?') || q.length > 200 || faq.some((f) => f.q === q)) return;
+    const a = clean($(e).nextUntil('h2, h3, h4, button').filter('p, ul, ol, div').first().text());
+    if (a) faq.push({ q, a, selector: selectorOf($, e) });
+  });
+
+  // Visible text and segments (scripts, styles and hidden elements excluded).
+  $('script, style, noscript, template, svg, [hidden], [aria-hidden="true"]').remove();
+  const segments: Segment[] = [];
+  $('body').find('h1, h2, h3, h4, p, li, td, th, dt, dd, figcaption, blockquote, summary, footer small, footer p').each((_, e) => {
+    if (segments.length >= 400) return;
+    const $e = $(e);
+    if ((e as Element).name === 'li' && $e.find('p, li').length) return;
+    const t = clean($e.text());
+    if (t.length < 2) return;
+    segments.push({ id: `s${segments.length + 1}`, selector: selectorOf($, e), text: t.slice(0, 600), tag: (e as Element).name });
+  });
+  const text = clean($('body').text()).slice(0, 60_000);
+  return {
+    title: clean($('title').first().text()), h1: clean($('h1').first().text()),
+    canonical: abs($('link[rel="canonical"]').attr('href')), metaDescription: clean($('meta[name="description"]').attr('content') ?? ''),
+    siteName: clean($('meta[property="og:site_name"]').attr('content') ?? ''),
+    noindex: /noindex/i.test($('meta[name="robots"]').attr('content') ?? ''),
+    text, segments, crumbs, faq: faq.slice(0, 50), jsonld, links, hasPasswordField, iframes, logo,
+  };
+}
+
+/** Merge several JSON-LD blocks into one text for validation. */
+export function combineJsonld(blocks: string[]): string {
+  if (!blocks.length) return '';
+  if (blocks.length === 1) return blocks[0];
+  const parsed = blocks.map((b) => { try { return JSON.parse(b); } catch { return null; } });
+  if (parsed.some((p) => p === null)) return blocks.join('\n'); // keep raw so the syntax error is reported
+  const graph = parsed.flatMap((p) => (Array.isArray(p) ? p : Array.isArray(p['@graph']) ? p['@graph'] : [p])).map((n: Record<string, unknown>) => {
+    const { ['@context']: _c, ...rest } = n; void _c; return rest;
+  });
+  return JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }, null, 2);
+}
