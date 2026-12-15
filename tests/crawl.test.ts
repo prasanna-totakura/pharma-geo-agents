@@ -85,3 +85,11 @@ describe('crawl against the local fixture site (SAMPLE DATA)', () => {
     expect(h.evidence['DrugStrength.strengthValue'].value).toBe('10 mg, 20 mg, 40 mg, 80 mg');
   });
 });
+
+describe('direct connections (no proxy, as on a laptop): DNS answers are checked at connect time', () => {
+  it('a host name that resolves to loopback is refused', async () => {
+    const { guardedLookup } = await import('@/lib/crawl/fetch');
+    const err = await new Promise<NodeJS.ErrnoException | null>((res) => guardedLookup('localhost', {}, (e) => res(e)));
+    expect(err?.code).toBe('EBLOCKED');
+  });
+});

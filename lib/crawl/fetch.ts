@@ -17,7 +17,8 @@ export type FetchOptions = {
   allowPrivateForTests?: boolean;
 };
 
-const guardedLookup: typeof dns.lookup = ((hostname: string, options: dns.LookupOptions, cb: (e: NodeJS.ErrnoException | null, a: string | dns.LookupAddress[], f?: number) => void) => {
+/** Exported for tests. */
+export const guardedLookup: typeof dns.lookup = ((hostname: string, options: dns.LookupOptions, cb: (e: NodeJS.ErrnoException | null, a: string | dns.LookupAddress[], f?: number) => void) => {
   dns.lookup(hostname, { ...options, all: true }, (err, addrs) => {
     if (err) return cb(err, '');
     const list = addrs as dns.LookupAddress[];
