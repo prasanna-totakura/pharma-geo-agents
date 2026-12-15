@@ -19,6 +19,8 @@ async function open(): Promise<DB> {
     const { drizzle } = await import('drizzle-orm/neon-http');
     return drizzle(neon(url), { schema }) as unknown as DB;
   }
+  // Hosted (Vercel) has no writable disk for the embedded database: a Postgres URL is required there.
+  if (process.env.VERCEL && url !== 'memory://') throw new Error('DATABASE_URL is not set. Connect the Neon database to this Vercel project (Storage tab) and redeploy.');
   const { PGlite } = await import('@electric-sql/pglite');
   const { drizzle } = await import('drizzle-orm/pglite');
   const { migrate } = await import('drizzle-orm/pglite/migrator');

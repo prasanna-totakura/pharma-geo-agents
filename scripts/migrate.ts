@@ -13,3 +13,4 @@ if (url && /^postgres(ql)?:\/\//.test(url)) {
   await getDb();
   console.log('Migrations applied (local PGlite in .data/pglite).');
 }
+process.exit(0); // the embedded database keeps the event loop open
