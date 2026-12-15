@@ -5,7 +5,7 @@ import type { AnyNode, Element } from 'domhandler';
 
 export type Segment = { id: string; selector: string; text: string; tag: string };
 export type Extracted = {
-  title: string; h1: string; canonical: string; metaDescription: string; siteName: string; noindex: boolean;
+  title: string; h1: string; h1Count: number; canonical: string; metaDescription: string; siteName: string; noindex: boolean;
   text: string; segments: Segment[];
   crumbs: { name: string; url: string }[];
   faq: { q: string; a: string; selector: string }[];
@@ -84,7 +84,7 @@ export function extract(html: string, pageUrl: string): Extracted {
   });
   const text = clean($('body').text()).slice(0, 60_000);
   return {
-    title: clean($('title').first().text()), h1: clean($('h1').first().text()),
+    title: clean($('title').first().text()), h1: clean($('h1').first().text()), h1Count: $('h1').length,
     canonical: abs($('link[rel="canonical"]').attr('href')), metaDescription: clean($('meta[name="description"]').attr('content') ?? ''),
     siteName: clean($('meta[property="og:site_name"]').attr('content') ?? ''),
     noindex: /noindex/i.test($('meta[name="robots"]').attr('content') ?? ''),

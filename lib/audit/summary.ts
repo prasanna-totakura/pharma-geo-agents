@@ -84,11 +84,12 @@ function geoChecks(pages: (typeof schema.pages.$inferSelect)[], findings: (typeo
   const keyMain = key.filter(({ tops }) => { const pn = pageNode(tops); return pn && (pn.mainEntity || pn.about); });
   const reviewPages = pages.filter((p) => (p.evidence as Record<string, unknown>)['MedicalWebPage.lastReviewed'] || (p.evidence as Record<string, unknown>)['MedicalWebPage.reviewedBy']);
   const reviewOk = reviewPages.filter((p) => /lastReviewed|reviewedBy/.test(p.existingJsonld));
-  const oneH1 = pages.filter((p) => p.segments.filter((s) => /(^|> )h1(:nth-of-type\(\d+\))?$/.test(s.selector)).length === 1);
+  const oneH1 = pages.filter((p) => (p.geo as { h1Count?: number }).h1Count === 1);
   const skippedGated = urls.filter((u) => /Login-gated/.test(u.reason ?? '')).length;
+  const thin = pages.filter((p) => p.text.length < 300);
   const bad = (l: number) => (l === 0 ? 'pass' : 'fail') as GeoCheck['state'];
   return [
-    { key: 'Crawl access', desc: 'Pages return HTTP 200 and robots rules allow crawling.', state: urls.some((u) => u.state === 'error') ? 'warn' : 'pass', detail: `${n} page(s) retrieved; ${urls.filter((u) => u.state !== 'done' && u.state !== 'pending').length} excluded${skippedGated ? ` (${skippedGated} login-gated, skipped by design)` : ''}.` },
+    { key: 'Crawl access', desc: 'Pages return HTTP 200 with their content in the server HTML, and robots rules allow crawling.', state: urls.some((u) => u.state === 'error') || thin.length ? 'warn' : 'pass', detail: `${n} page(s) retrieved; ${urls.filter((u) => u.state !== 'done' && u.state !== 'pending').length} excluded${skippedGated ? ` (${skippedGated} login-gated, skipped by design)` : ''}.${thin.length ? ` ${thin.length} page(s) have almost no text in the server HTML (content is likely rendered by JavaScript or behind a bot check): ${thin.map((p) => new URL(p.finalUrl).pathname).join(', ')}.` : ''}` },
     { key: 'Raw HTML availability', desc: 'JSON-LD is in the server HTML, not only injected by JavaScript or a tag manager.', state: withMarkup.length === n ? 'pass' : withMarkup.length ? 'warn' : 'fail', detail: `${withMarkup.length} of ${n} page(s) have JSON-LD in the server HTML. Markup added later by JavaScript is not seen by many crawlers.` },
     { key: 'Canonical alignment', desc: 'The page node url / @id matches the canonical URL.', state: canon.length ? (aligned.length === canon.length ? 'pass' : 'warn') : 'warn', detail: canon.length ? `${aligned.length} of ${canon.length} page node(s) aligned.` : 'No page node in the markup.' },
     { key: 'Parseable markup', desc: 'Every JSON-LD block parses.', state: bad(rule(['json-invalid']).length), detail: rule(['json-invalid']).length ? `${rule(['json-invalid']).length} block(s) fail to parse.` : 'All blocks parse.' },

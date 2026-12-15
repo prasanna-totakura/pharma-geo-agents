@@ -5,6 +5,7 @@ import { startFixtureSite } from '../tests/helpers/fixtureServer';
 import { crawlPage } from '../lib/crawl/page';
 import { loadRobots } from '../lib/crawl/robots';
 import { createAudit, storePage } from '../lib/server/store';
+import { finalize } from '../lib/audit/run';
 import { getDb, schema } from '../lib/db';
 import { eq } from 'drizzle-orm';
 
@@ -13,6 +14,8 @@ const o = { allowPrivateForTests: true };
 const home = await crawlPage(`${site.origin}/`, site.origin, {}, o);
 if (!home.ok) throw new Error(home.reason);
 const profile = { brand: home.page.detectedBrand, molecule: home.page.evidence['Drug.nonProprietaryName']?.value, organisation: 'Velora Pharma Inc.' };
+const db0 = await getDb();
+await db0.delete(schema.audits).where(eq(schema.audits.name, 'SAMPLE · Cardivex (fictional site)')); // re-seed replaces the sample
 const audit = await createAudit({ name: 'SAMPLE · Cardivex (fictional site)', startUrl: 'https://www.cardivex-sample.example/', mode: 'list', urls: [], profile });
 const robots = await loadRobots(site.origin, o);
 const db = await getDb();
@@ -28,7 +31,9 @@ for (const p of ['/', '/safety', '/faq', '/savings', '/hcp/dosing', '/private/se
   await storePage(audit.id, 'https://www.cardivex-sample.example', page, profile);
   await db.insert(schema.auditUrls).values({ auditId: audit.id, url: rewrite(url), position: n++, state: 'done', attemptedAt: new Date() });
 }
-await db.update(schema.audits).set({ status: 'complete', completedAt: new Date(), robotsNote: robots.note, origin: 'https://www.cardivex-sample.example' }).where(eq(schema.audits.id, audit.id));
+await db.update(schema.audits).set({ robotsNote: robots.note, origin: 'https://www.cardivex-sample.example' }).where(eq(schema.audits.id, audit.id));
+await finalize(audit.id); // site-wide re-validation + schema health
+await db.update(schema.audits).set({ status: 'review', updatedAt: new Date() }).where(eq(schema.audits.id, audit.id));
 await site.close();
 console.log(`Sample audit loaded: ${audit.id} (${n} URLs). Label: SAMPLE DATA.`);
 process.exit(0);

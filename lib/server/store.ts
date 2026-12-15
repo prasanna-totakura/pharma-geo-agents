@@ -44,7 +44,7 @@ export async function storePage(auditId: string, origin: string, p: CrawledPage,
     auditId, url: p.url, finalUrl: p.finalUrl, httpStatus: p.status, pageType: p.pageType, audience: p.audience,
     classifiedBy: llmNote ? 'llm' : 'rules', title: p.title, h1: p.h1, text: p.text.slice(0, 50_000), crumbs: p.crumbs, faq: p.faq,
     existingJsonld: p.existingJsonld, evidence: p.evidence, segments: p.segments.map(({ id, selector, text }) => ({ id, selector, text })),
-    geo: { classifyReason: p.classifyReason, llmNote: llmNote ?? null },
+    geo: { classifyReason: p.classifyReason, llmNote: llmNote ?? null, h1Count: p.h1Count },
   }).returning();
   await refreshFindings(row.id, ctxFromPage(p, origin, profile));
   return row;
