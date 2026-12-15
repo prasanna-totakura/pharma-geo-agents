@@ -2,8 +2,7 @@ import { NextResponse } from 'next/server';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { getDb, schema } from '@/lib/db';
-import { pageContext } from '@/lib/server/context';
-import { refreshFindings } from '@/lib/server/store';
+import { recomputePage } from '@/lib/server/store';
 import { PAGE_TYPES } from '@/lib/schema/pageTypes';
 
 export async function GET(_: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -28,7 +27,6 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   if (!p) return NextResponse.json({ error: 'Page not found.' }, { status: 404 });
   await db.update(schema.pages).set({ ...b.data, typeConfirmed: true, classifiedBy: 'analyst' }).where(eq(schema.pages.id, id));
   await db.insert(schema.decisions).values({ auditId: p.auditId, pageId: id, kind: 'confirm_type', payload: { from: { pageType: p.pageType, audience: p.audience }, to: b.data } });
-  const ctx = await pageContext(id);
-  if (ctx) await refreshFindings(id, ctx);
+  await recomputePage(id);
   return NextResponse.json({ ok: true });
 }

@@ -59,6 +59,14 @@ export function GeneratorClient() {
     try { sessionStorage.setItem(k, d!.generated.json); } catch {}
     router.push(`/validator?page=${pageId}&from=${k}`);
   }
+  async function approve(key: string) {
+    const ref = prompt(`Record MLR approval for ${key}. Enter the approval reference (MLR job code):`);
+    if (!ref) return;
+    const res = await fetch(`/api/pages/${pageId}/approve`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key, reference: ref }) });
+    const j = await res.json();
+    if (!res.ok) { setErr(j.error ?? 'Could not record the approval.'); return; }
+    setMsg(`MLR approval recorded for ${key}. The value is now included in the draft and flagged for MLR review.`); run({ types, edits });
+  }
   const toggle = (t: string) => { const next = types!.includes(t) ? types!.filter((x) => x !== t) : [...types!, t]; setTypes(next); run({ types: next, edits }); };
   const edit = (r: FieldRow, v: string) => setEdits((e) => ({ ...e, [`${r.type}.${r.prop}`]: v }));
 
@@ -119,7 +127,7 @@ export function GeneratorClient() {
                   const gated = r.state === 'Approval required' || r.kind === 'gated';
                   return (
                     <tr key={k}><td className="mono small">{k}</td>
-                      <td className="small">{gated ? <span className="muted">{r.detectedValue ? `Found on page, awaiting MLR approval` : '—'}</span>
+                      <td className="small">{gated ? <span className="muted">{r.state === 'Approved' ? r.value : r.detectedValue ? <>Found on page, awaiting MLR approval <button className="lnk" onClick={() => approve(k)}>Record MLR approval</button></> : '—'}</span>
                         : <input className="i" style={{ minHeight: 34, padding: '4px 8px', fontSize: 13 }} value={edits[k] ?? r.value} onChange={(e) => edit(r, e.target.value)} placeholder="Not on the page" />}
                         {r.source && <div className="faint mono" style={{ fontSize: 11 }}>{r.source}</div>}</td>
                       <td><span className={`pill ${STATE_CLS[r.state]}`}>{r.state}</span></td></tr>
