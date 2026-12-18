@@ -25,7 +25,8 @@ export async function listAudits(limit = 200): Promise<AuditRow[]> {
     .from(schema.findings).where(sql`${schema.findings.state} = 'open'`).groupBy(schema.findings.auditId, schema.findings.severity, schema.findings.layer);
   const bad = await db.select({ auditId: schema.auditUrls.auditId, reason: schema.auditUrls.reason, position: schema.auditUrls.position })
     .from(schema.auditUrls).where(sql`${schema.auditUrls.state} <> 'done' and ${schema.auditUrls.reason} is not null`).orderBy(schema.auditUrls.position);
-  const firstSentence = (r: string) => { const t = r.replace(/^Site not reachable: /, ''); const m = t.match(/^(HTTP \d{3}: )?[^.]*\./); return (m ? m[0] : t).replace(/^./, (c) => c.toUpperCase()); };
+  // A sentence ends at ". " or the end, not at the dots of a host name (www.example.com).
+  const firstSentence = (r: string) => { const t = r.replace(/^Site not reachable: /, ''); const m = t.match(/^(HTTP \d{3}: )?[\s\S]*?\.(?=\s|$)/); return (m ? m[0] : t).replace(/^./, (c) => c.toUpperCase()); };
   return audits.map((a) => {
     const ps = pages.filter((p) => p.auditId === a.id);
     const withH = ps.filter((p) => (p.health as Partial<Health>)?.rows).map((p) => ({ id: p.id, health: p.health as unknown as Health }));
