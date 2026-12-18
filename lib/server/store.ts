@@ -10,7 +10,7 @@ import { coverageFindings } from '@/lib/schema/coverage';
 
 export type AuditMode = 'single' | 'list' | 'domain';
 
-export async function createAudit(input: { name?: string; startUrl: string; mode: AuditMode; urls?: string[]; pageLimit?: number; profile?: { brand?: string; molecule?: string; organisation?: string } }) {
+export async function createAudit(input: { name?: string; startUrl: string; mode: AuditMode; urls?: string[]; pageLimit?: number; profile?: { brand?: string; molecule?: string; organisation?: string; market?: string; domains?: string[]; sitemapUrl?: string } }) {
   const start = checkUrl(input.startUrl);
   const origin = start.origin;
   const db = await getDb();
@@ -20,7 +20,7 @@ export async function createAudit(input: { name?: string; startUrl: string; mode
     startUrl: start.toString(), origin, mode: input.mode, pageLimit, profile: input.profile ?? {}, status: 'queued',
   }).returning();
   const urls = input.mode === 'list' ? (input.urls ?? []) : [start.toString()];
-  const clean = [...new Set(urls.map((u) => { try { const x = checkUrl(u); return x.origin === origin || x.hostname.replace(/^www\./, '') === start.hostname.replace(/^www\./, '') ? x.toString() : null; } catch { return null; } }).filter(Boolean) as string[])].slice(0, pageLimit);
+  const clean = [...new Set(urls.map((u) => { try { const x = checkUrl(u); const h = x.hostname.replace(/^www\./, ''); return x.origin === origin || h === start.hostname.replace(/^www\./, '') || (input.profile?.domains ?? []).some((d) => h === d || h.endsWith(`.${d}`)) ? x.toString() : null; } catch { return null; } }).filter(Boolean) as string[])].slice(0, pageLimit);
   if (clean.length) await db.insert(schema.auditUrls).values(clean.map((url, position) => ({ auditId: a.id, url, position })));
   await logEvent(a.id, `Audit created (${input.mode}, limit ${pageLimit}).`);
   return a;

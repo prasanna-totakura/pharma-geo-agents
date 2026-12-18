@@ -304,7 +304,7 @@ export default function AuditClient({ id }: { id: string }) {
 
       <details className="more card" style={{ marginTop: 16 }}><summary>Audit setup</summary>
         <dl className="sumdl">
-          <dt>Domains in scope</dt><dd className="mono">{a.profile?.domains || new URL(a.origin).hostname}</dd>
+          <dt>Domains in scope</dt><dd className="mono">{Array.isArray(a.profile?.domains) ? a.profile.domains.join(', ') : a.profile?.domains || new URL(a.origin).hostname}</dd>
           <dt>Scope</dt><dd>{MODE[a.mode]}: <span className="mono">{a.profile?.sitemapUrl || a.startUrl}</span>{a.mode === 'domain' ? ` (limit ${a.pageLimit})` : ''}</dd>
           {a.profile?.market && <><dt>Market</dt><dd>{a.profile.market}</dd></>}
           <dt>Brand profile</dt><dd>{a.profile?.brand || '–'}{a.profile?.molecule ? ` (${a.profile.molecule})` : ''}{a.profile?.organisation ? ` · ${a.profile.organisation}` : ''}</dd>

@@ -70,7 +70,8 @@ export async function runBatch(auditId: string, o: RunOpts = {}): Promise<BatchR
     if (!a.robotsNote) {
       await db.update(schema.audits).set({ robotsNote: robots.note }).where(eq(schema.audits.id, auditId));
       if (a.mode === 'domain') {
-        const sm = await sitemapUrls(a.origin, robots.sitemaps, a.pageLimit, fo);
+        const given = (a.profile as { sitemapUrl?: string }).sitemapUrl;
+        const sm = await sitemapUrls(a.origin, given ? [given, ...robots.sitemaps.filter((x) => x !== given)] : robots.sitemaps, a.pageLimit, fo);
         const n = await addUrls(auditId, sm.urls.filter((u) => { try { checkUrl(u); return true; } catch { return fo.allowPrivateForTests ?? false; } }), a.pageLimit);
         await logEvent(auditId, `robots.txt: ${robots.note} Sitemap: ${sm.urls.length} URL(s) found, ${n} added (limit ${a.pageLimit}).${sm.notes.length ? ` ${sm.notes.join(' ')}` : ''}`, sm.notes.length && !sm.urls.length ? 'warn' : 'info');
       } else await logEvent(auditId, `robots.txt: ${robots.note}`);

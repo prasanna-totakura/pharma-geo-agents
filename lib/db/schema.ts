@@ -14,7 +14,7 @@ export const audits = pgTable('audits', {
   status: text('status').notNull().default('queued'), // queued | running | paused | complete | failed
   leaseUntil: timestamp('lease_until', { withTimezone: true }),
   // Brand profile plus audit setup (market, domains in scope, sitemap URL); jsonb, so no migration is needed.
-  profile: jsonb('profile').$type<{ brand?: string; molecule?: string; organisation?: string; market?: string; domains?: string; sitemapUrl?: string }>().notNull().default({}),
+  profile: jsonb('profile').$type<{ brand?: string; molecule?: string; organisation?: string; market?: string; domains?: string[]; sitemapUrl?: string }>().notNull().default({}),
   robotsNote: text('robots_note'),
   createdAt: created(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
