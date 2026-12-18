@@ -10,6 +10,8 @@ const ranges = VOCAB.ranges as unknown as Record<string, readonly string[]>;
 export const VOCAB_VERSION = VOCAB.version;
 const memberSet = new Set(Object.values(members).flat());
 
+/** Every class name in the vocabulary (for "Other Schema.org types"). */
+export const allTypes = () => Object.keys(classes).sort();
 /** A class name defined in the vocabulary. */
 export const isKnownType = (t: string) => Object.hasOwn(classes, t);
 /** An enumeration member (e.g. PrescriptionOnly) used as a @type is also accepted by consumers. */

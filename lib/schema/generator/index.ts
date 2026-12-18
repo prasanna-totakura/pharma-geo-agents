@@ -12,6 +12,7 @@ export type Recommendation = { type: string; role: 'primary' | 'supporting'; lab
 export type GenerateResult = {
   json: string; graph: JsonObj[]; types: string[]; rows: FieldRow[];
   missingRequired: { type: string; props: string[] }[]; notRecommended: string[]; recommendations: Recommendation[];
+  breadcrumbNote: string | null;
   reviewNote: string;
 };
 
@@ -23,7 +24,11 @@ export function recommend(ctx: PageContext): { primary: string[]; supporting: st
   const rec = RECOMMEND[(ctx.pageType as PageType)] ?? RECOMMEND.Other;
   const has = (t: string) => Object.keys(ctx.evidence).some((k) => k.startsWith(`${t}.`)) || (t === 'BreadcrumbList' && ctx.crumbs.length > 0) || (t === 'Organization' && !!ctx.profile.organisation);
   const primary = rec.primary.filter((t) => t !== 'FAQPage' || ctx.faq.length > 0 || ctx.pageType === 'FAQ');
-  return { primary, supporting: rec.supporting.filter(has) };
+  const supporting = rec.supporting.filter(has);
+  // Homepage: the site-wide WebSite entity belongs here (counted once for the domain).
+  let home = false; try { home = new URL(ctx.url).pathname.replace(/\/$/, '') === ''; } catch { /* no URL in context */ }
+  if (home && !primary.includes('WebSite') && !supporting.includes('WebSite')) supporting.push('WebSite');
+  return { primary, supporting };
 }
 
 /** Fill fields with precedence: detected → page defaults → approved profile → gated (approved only) → empty. */
@@ -146,12 +151,9 @@ export function buildGraph(ctx: PageContext, types: string[], rows: FieldRow[]):
     faqNode.mainEntity = ctx.faq.map((q) => ({ '@type': 'Question', name: q.q, acceptedAnswer: { '@type': 'Answer', text: q.a } }));
     if (faqNode !== page) g.push(faqNode);
   }
-  if (types.includes('BreadcrumbList') && !isHome) {
-    const trail = ctx.crumbs.length ? ctx.crumbs : (() => {
-      const segs = new URL(url).pathname.split('/').filter(Boolean);
-      return [{ name: 'Home', url: `${ctx.origin}/` }, ...segs.map((s, i) => ({ name: i === segs.length - 1 && ctx.h1 ? ctx.h1 : s.replace(/[-_]/g, ' ').replace(/^./, (c) => c.toUpperCase()), url: `${ctx.origin}/${segs.slice(0, i + 1).join('/')}` }))];
-    })();
-    const bl = { '@type': 'BreadcrumbList', '@id': nodeId(url, 'breadcrumb'), itemListElement: trail.map((c, i) => ({ '@type': 'ListItem', position: i + 1, name: c.name, item: c.url })) };
+  // BreadcrumbList only from a visible breadcrumb trail (never built from the URL or a headline).
+  if (types.includes('BreadcrumbList') && !isHome && ctx.crumbs.length >= 2) {
+    const bl = { '@type': 'BreadcrumbList', '@id': nodeId(url, 'breadcrumb'), itemListElement: ctx.crumbs.map((c, i) => ({ '@type': 'ListItem', position: i + 1, name: c.name, item: c.url })) };
     g.push(bl);
     if (page) page.breadcrumb = { '@id': bl['@id'] };
   }
@@ -168,10 +170,14 @@ export function buildGraph(ctx: PageContext, types: string[], rows: FieldRow[]):
 export function generate(ctx: PageContext, opts: { types?: string[]; edits?: Record<string, string>; existingJsonld?: string } = {}): GenerateResult {
   const rec = recommend(ctx);
   let types = opts.types ?? [...new Set([...rec.primary, ...rec.supporting])];
-  // In context: always add a page node, WebSite and Organization; BreadcrumbList off the homepage.
-  if (!types.some(isPageType)) types = [ctx.audience === 'General' ? (ctx.pageType === 'About' ? 'AboutPage' : 'WebPage') : 'MedicalWebPage', ...types];
+  // In context: always add a page node, WebSite and Organization; BreadcrumbList only with a visible trail.
+  const liveTypes = new Set<string>();
+  try { if (opts.existingJsonld) nodesOf(JSON.parse(opts.existingJsonld)).forEach(({ n }) => typesOf(n).forEach((t) => liveTypes.add(t))); } catch { /* broken live markup */ }
+  if (!types.some(isPageType)) types = [ctx.audience === 'General' && !liveTypes.has('MedicalWebPage') ? (ctx.pageType === 'About' ? 'AboutPage' : 'WebPage') : 'MedicalWebPage', ...types];
+  // Never generate a less specific page type than the live markup (e.g. WebPage where MedicalWebPage is live).
+  if (liveTypes.has('MedicalWebPage') && types.includes('WebPage') && !types.includes('MedicalWebPage')) types = types.map((t) => (t === 'WebPage' ? 'MedicalWebPage' : t));
   for (const t of ['WebSite', 'Organization']) if (!types.includes(t)) types.push(t);
-  if (!types.includes('BreadcrumbList') && new URL(ctx.url).pathname.replace(/\/$/, '') !== '') types.push('BreadcrumbList');
+  if (!types.includes('BreadcrumbList') && ctx.crumbs.length >= 2 && new URL(ctx.url).pathname.replace(/\/$/, '') !== '') types.push('BreadcrumbList');
   // Never Product/Offer on an Rx page: the generator does not emit them at all.
   types = types.filter((t) => t !== 'Product' && t !== 'Offer');
   const rows = fieldRows(ctx, types, opts.edits);
@@ -183,15 +189,16 @@ export function generate(ctx: PageContext, opts: { types?: string[]; edits?: Rec
   }).filter((m) => m.props.length);
 
   // Recommendation labels against the live markup.
-  const live = new Set<string>();
-  try { if (opts.existingJsonld) nodesOf(JSON.parse(opts.existingJsonld)).forEach(({ n }) => typesOf(n).forEach((t) => live.add(t))); } catch { /* broken live markup */ }
+  const live = liveTypes;
   const recommendations: Recommendation[] = [
     ...rec.primary.map((type) => ({ type, role: 'primary' as const })), ...rec.supporting.map((type) => ({ type, role: 'supporting' as const })),
   ].map((r) => ({ ...r, label: live.has(r.type) ? 'Present · valid' : 'Missing · recommended' }));
   const notRecommended = [...live].filter((t) => t === 'Product' || t === 'Offer');
+  const breadcrumbNote = ctx.crumbs.length >= 2 || new URL(ctx.url).pathname.replace(/\/$/, '') === '' ? null
+    : 'BreadcrumbList not generated: the page shows no visible breadcrumb trail. Breadcrumb markup must describe a trail that users can see.';
 
   return {
-    json: JSON.stringify(out, null, 2), graph, types, rows, missingRequired, notRecommended, recommendations,
+    json: JSON.stringify(out, null, 2), graph, types, rows, missingRequired, notRecommended, recommendations, breadcrumbNote,
     reviewNote: 'Human review required. Draft only: validate, then send for analyst and MLR review. Gated values stay empty until approved.',
   };
 }

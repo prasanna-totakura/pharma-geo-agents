@@ -39,7 +39,7 @@ describe('crawl against the local fixture site (SAMPLE DATA)', () => {
   });
 
   it('sitemap discovery stays on the site', async () => {
-    const urls = await sitemapUrls(site.origin, [`${site.origin}/sitemap.xml`], 25, o);
+    const { urls } = await sitemapUrls(site.origin, [`${site.origin}/sitemap.xml`], 25, o);
     expect(urls).toContain(`${site.origin}/safety`);
   });
 

@@ -9,7 +9,9 @@ import type { PageContext } from './types';
 export type HealthState = 'correct' | 'wrong' | 'missing';
 export type Expected = { key: string; type: string; prop: string; value: string; source: string; site: boolean; list?: string[] };
 export type HealthRow = Expected & { state: HealthState; found: string; why?: string };
-export type Health = { rows: HealthRow[]; expected: number; present: number; correct: number; wrong: number; missing: number; pct: number; coverage: number; accuracy: number | null; broken: boolean };
+/** Bumped when stored page health/findings change shape; older audits are recomputed on first view. */
+export const HEALTH_VERSION = 2;
+export type Health = { v?: number; rows: HealthRow[]; expected: number; present: number; correct: number; wrong: number; missing: number; pct: number; coverage: number; accuracy: number | null; broken: boolean };
 
 /** Expected = recommended types' properties that have content on the page or in the approved profile. */
 export function expectedFor(ctx: PageContext): Expected[] {
@@ -77,7 +79,7 @@ export function healthOf(ctx: PageContext, markup: string): Health {
     const ok = toks(e.value).every((w) => have.has(w));
     return { ...e, state: ok ? 'correct' : 'wrong', found: vals.join(', '), why: ok ? undefined : 'Does not match the page' };
   });
-  return { ...sumRows(rows), broken };
+  return { ...sumRows(rows), broken, v: HEALTH_VERSION };
 }
 
 export function sumRows(rows: HealthRow[]) {

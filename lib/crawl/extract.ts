@@ -6,6 +6,8 @@ import type { AnyNode, Element } from 'domhandler';
 export type Segment = { id: string; selector: string; text: string; tag: string };
 export type Extracted = {
   title: string; h1: string; h1Count: number; canonical: string; metaDescription: string; siteName: string; noindex: boolean;
+  /** Visible H1s (hidden modals and exit interstitials excluded). */
+  h1s: string[];
   text: string; segments: Segment[];
   crumbs: { name: string; url: string }[];
   faq: { q: string; a: string; selector: string }[];
@@ -35,11 +37,17 @@ export function extract(html: string, pageUrl: string): Extracted {
   const $ = load(html);
   const abs = (h?: string) => { try { return h ? new URL(h, pageUrl).toString() : ''; } catch { return ''; } };
   const jsonld = $('script[type="application/ld+json"]').map((_, e) => $(e).text().trim()).get().filter(Boolean);
+  const title = clean($('title').first().text());
   const iframes = $('iframe[src]').map((_, e) => ({ src: abs($(e).attr('src')), title: clean($(e).attr('title') ?? ''), selector: selectorOf($, e) })).get();
   const logoEl = $('header img[alt*="logo" i], img[class*="logo" i], a[class*="logo" i] img').first();
   const logo = logoEl.length ? { url: abs(logoEl.attr('src')), selector: selectorOf($, logoEl[0]) } : undefined;
   const hasPasswordField = $('input[type="password"]').length > 0;
   const links = [...new Set($('a[href]').map((_, e) => abs($(e).attr('href'))).get().filter((u) => /^https?:/.test(u)).map((u) => u.replace(/#.*$/, '')))];
+
+  // Hidden dialogs, modals and "you are now leaving / HCP site" interstitials are not page content:
+  // they must not drive classification (e.g. an exit modal saying "a website for healthcare professionals").
+  $('script, style, noscript, template, svg, [hidden], [aria-hidden="true"]').remove();
+  removeOverlays($);
 
   // Breadcrumb: visible trail only.
   const crumbs: Extracted['crumbs'] = [];
@@ -71,8 +79,7 @@ export function extract(html: string, pageUrl: string): Extracted {
     if (a) faq.push({ q, a, selector: selectorOf($, e) });
   });
 
-  // Visible text and segments (scripts, styles and hidden elements excluded).
-  $('script, style, noscript, template, svg, [hidden], [aria-hidden="true"]').remove();
+  // Visible text and segments (scripts, styles, hidden elements and overlays already excluded).
   const segments: Segment[] = [];
   $('body').find('h1, h2, h3, h4, p, li, td, th, dt, dd, figcaption, blockquote, summary, footer small, footer p').each((_, e) => {
     if (segments.length >= 400) return;
@@ -84,12 +91,34 @@ export function extract(html: string, pageUrl: string): Extracted {
   });
   const text = clean($('body').text()).slice(0, 60_000);
   return {
-    title: clean($('title').first().text()), h1: clean($('h1').first().text()), h1Count: $('h1').length,
+    title, h1: clean($('h1').first().text()), h1Count: $('h1').length, h1s: $('h1').map((_, e) => clean($(e).text())).get().filter(Boolean),
     canonical: abs($('link[rel="canonical"]').attr('href')), metaDescription: clean($('meta[name="description"]').attr('content') ?? ''),
     siteName: clean($('meta[property="og:site_name"]').attr('content') ?? ''),
     noindex: /noindex/i.test($('meta[name="robots"]').attr('content') ?? ''),
     text, segments, crumbs, faq: faq.slice(0, 50), jsonld, links, hasPasswordField, iframes, logo,
   };
+}
+
+const OVERLAY_SEL = [
+  '[role="dialog"]', '[role="alertdialog"]', '[aria-modal="true"]', 'dialog',
+  '[class*="modal" i]', '[id*="modal" i]', '[class*="interstitial" i]', '[id*="interstitial" i]',
+  '[class*="popup" i]', '[id*="popup" i]', '[class*="lightbox" i]', '[id*="leaving" i]', '[class*="leaving" i]',
+  '[class*="exit-ramp" i]', '[class*="speedbump" i]', '[id*="speedbump" i]',
+].join(', ');
+const EXIT_TEXT = /\b(you are (now )?(about to )?(leav|go)ing|you are about to (go|leave)|leaving (this|the) (site|website)|are you a (u\.s\. )?health ?care professional)/i;
+
+/** Remove overlays: modal/dialog containers and short exit or HCP-gate interstitials (never the whole page). */
+export function removeOverlays($: CheerioAPI) {
+  $(OVERLAY_SEL).each((_, e) => {
+    const name = (e as Element).name;
+    if (name === 'body' || name === 'html' || name === 'main') return;
+    if (clean($(e).text()).length > 4000) return; // a big container is page content, not an overlay
+    $(e).remove();
+  });
+  $('div, section, aside').each((_, e) => {
+    const $e = $(e); const t = clean($e.text());
+    if (t.length < 600 && EXIT_TEXT.test(t) && $e.find('a, button').length && !$e.find('main, article').length) $e.remove();
+  });
 }
 
 /** Merge several JSON-LD blocks into one text for validation. */

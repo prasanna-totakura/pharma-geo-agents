@@ -6,6 +6,7 @@ import { validate } from '@/lib/schema/validator';
 import type { PageContext } from '@/lib/schema/types';
 import { checkUrl } from '@/lib/crawl/guard';
 import { config } from '@/lib/config';
+import { coverageFindings } from '@/lib/schema/coverage';
 
 export type AuditMode = 'single' | 'list' | 'domain';
 
@@ -44,7 +45,7 @@ export async function storePage(auditId: string, origin: string, p: CrawledPage,
     auditId, url: p.url, finalUrl: p.finalUrl, httpStatus: p.status, pageType: p.pageType, audience: p.audience,
     classifiedBy: llmNote ? 'llm' : 'rules', title: p.title, h1: p.h1, text: p.text.slice(0, 50_000), crumbs: p.crumbs, faq: p.faq,
     existingJsonld: p.existingJsonld, evidence: p.evidence, segments: p.segments.map(({ id, selector, text }) => ({ id, selector, text })),
-    geo: { classifyReason: p.classifyReason, llmNote: llmNote ?? null, h1Count: p.h1Count },
+    geo: { classifyReason: p.classifyReason, llmNote: llmNote ?? null, h1Count: p.h1Count, ldBlocks: p.ldBlocks },
   }).returning();
   await refreshFindings(row.id, ctxFromPage(p, origin, profile));
   return row;
@@ -62,6 +63,19 @@ export async function refreshFindings(pageId: string, ctx: PageContext) {
     auditId: p.auditId, pageId, key: f.id, rule: f.rule, severity: f.severity, layer: f.layer, message: f.message, path: f.path,
     why: f.why ?? null, fix: f.fix ?? null, state: keep.get(f.id) ?? (f.rule === 'gated-evidenced' || f.rule === 'approval-entity' && f.severity === 'info' ? 'mlr_pending' : 'open'),
   }));
+  // Page-level findings: no structured data, and each missing recommended type (with its page evidence).
+  // Site-wide types (Organization, WebSite) are judged on the homepage when the audit has one.
+  const [a] = await db.select({ mode: schema.audits.mode }).from(schema.audits).where(eq(schema.audits.id, p.auditId));
+  const home = (u: string) => { try { return new URL(u).pathname.replace(/\/$/, '') === ''; } catch { return false; } };
+  let siteScope = a?.mode === 'single' || home(p.finalUrl);
+  if (!siteScope) {
+    const sib = await db.select({ url: schema.pages.finalUrl }).from(schema.pages).where(eq(schema.pages.auditId, p.auditId));
+    siteScope = !sib.some((x) => home(x.url));
+  }
+  for (const c of coverageFindings(ctx, p.existingJsonld, { siteScope })) rows.push({
+    auditId: p.auditId, pageId, key: c.key, rule: c.rule, severity: c.severity, layer: c.layer, message: c.message, path: c.path,
+    why: c.why, fix: null, state: keep.get(c.key) ?? 'open',
+  });
   if (rows.length) await db.insert(schema.findings).values(rows);
   await db.update(schema.pages).set({ score: r ? r.score : null }).where(eq(schema.pages.id, pageId));
   return r;

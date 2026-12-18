@@ -24,11 +24,11 @@ export default async function Report({ params }: { params: Promise<{ id: string 
 
       <h2 className="sec">Summary</h2>
       <div className="kpis">
-        <div className="kpi"><span className="kl">Schema health</span><b>{m.health}%</b><span className="ksub">{m.healthCorrect} correct ÷ {m.healthExpected} expected properties</span></div>
+        <div className="kpi"><span className="kl">Schema health</span><b>{m.health == null ? '–' : `${m.health}%`}</b><span className="ksub">{m.healthCorrect} correct ÷ {m.healthExpected} expected properties</span></div>
         <div className="kpi"><span className="kl">Key-type coverage</span><b>{m.keyTypeCoverage}%</b></div>
         <div className={`kpi ${m.blocked ? 'bad' : ''}`}><span className="kl">Blocked pages</span><b>{m.blocked}</b><span className="ksub">of {m.pages}</span></div>
         <div className={`kpi ${m.bySeverity.critical ? 'bad' : ''}`}><span className="kl">Critical / high</span><b>{m.bySeverity.critical} / {m.bySeverity.high}</b></div>
-        <div className="kpi"><span className="kl">GEO readiness</span><b>{m.geo}%</b></div>
+        <div className="kpi"><span className="kl">GEO readiness</span><b>{m.geo == null ? '–' : `${m.geo}%`}</b></div>
       </div>
       <p className="small muted">Schema health = correct ÷ expected properties, where “expected” means properties the page’s own content or the approved brand profile supports. Diagnostic score = weighted validator buckets (syntax, vocabulary, relevance, content and pharma, relationships); it is an internal diagnostic, not a search ranking. Google rich-result eligibility is reported separately and is not scored. A page is Blocked whenever a critical pharma finding is open, whatever its score.</p>
 
@@ -45,7 +45,7 @@ export default async function Report({ params }: { params: Promise<{ id: string 
         <tbody>{s.pages.flatMap((p) => p.gated.map((g) => <tr key={p.id + g.key}><td>{p.path}</td><td className="mono">{g.key}</td><td>{g.value}</td><td>{g.section ?? '—'}</td><td>{g.source === 'approved' ? 'MLR approved' : 'Approval required'}</td></tr>))}</tbody></table></div>}
 
       <h2 className="sec">GEO readiness</h2>
-      <div className="tw"><table className="small"><tbody>{s.geo.map((g) => <tr key={g.key}><td><b>{g.key}</b></td><td>{g.state === 'pass' ? 'Pass' : g.state === 'warn' ? 'Check' : 'Fail'}</td><td>{g.detail}</td></tr>)}</tbody></table></div>
+      <div className="tw"><table className="small"><tbody>{s.geo.map((g) => <tr key={g.key}><td><b>{g.key}</b></td><td>{g.state === 'pass' ? 'Pass' : g.state === 'warn' ? 'Check' : g.state === 'na' ? 'N/A' : 'Fail'}</td><td>{g.detail}</td></tr>)}</tbody></table></div>
 
       <h2 className="sec">Recommended JSON-LD (drafts)</h2>
       <p className="small muted">Evidence-only drafts: every value comes from the page or the approved profile. Gated medical values are left out until MLR approval. Not published.</p>

@@ -1,62 +1,77 @@
 import Link from 'next/link';
-import { desc } from 'drizzle-orm';
-import { getDb, schema } from '@/lib/db';
 import { auditSummary } from '@/lib/audit/summary';
+import { latestAudit, listAudits, type AuditRow } from '@/lib/audit/list';
 import { AUDIT_PILL } from '@/lib/ui/status';
+import { HowCalculated } from '@/components/HealthBreak';
 
 export const dynamic = 'force-dynamic';
 
+const fmtD = (s: string) => new Date(s).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+const why = (a: AuditRow) =>
+  a.status === 'review' ? `${a.undecided} finding(s) awaiting a decision${a.mlr ? `, ${a.mlr} need MLR approval` : ''}`
+  : a.status === 'queued' ? 'Setup not complete. Audit has not started'
+  : a.status === 'failed' ? 'No pages could be analysed. Open the audit for the reason'
+  : a.status === 'paused' ? `Paused after ${a.pages} page(s)`
+  : `Running · ${a.pages} page(s) analysed`;
+const act = (a: AuditRow) => (a.status === 'review' ? 'Review findings' : a.status === 'queued' ? 'Continue setup' : a.status === 'paused' ? 'Resume' : a.status === 'failed' ? 'See why' : 'Open');
+
+function Meter({ v }: { v: number }) {
+  const c = v >= 80 ? 'var(--ok)' : v >= 50 ? 'var(--med)' : 'var(--crit)';
+  return <span className="meter"><i><u style={{ width: `${v}%`, background: c }} /></i><b>{v}%</b></span>;
+}
+
 export default async function Dashboard() {
-  const db = await getDb();
-  const audits = await db.select().from(schema.audits).orderBy(desc(schema.audits.updatedAt)).limit(8);
-  const latest = audits.find((a) => a.status === 'review' || a.status === 'complete') ?? audits[0];
+  const rows = await listAudits();
+  const latest = latestAudit(rows);
   const s = latest ? await auditSummary(latest.id) : null;
-  const sums = await Promise.all(audits.map((a) => auditSummary(a.id)));
+  const active = rows.filter((a) => a.status !== 'complete').slice(0, 5);
+  const pend = rows.filter((a) => a.status === 'review').reduce((n, a) => n + a.undecided, 0);
+  const mlr = rows.filter((a) => a.status === 'review').reduce((n, a) => n + a.mlr, 0);
+  const trend = latest ? rows.filter((a) => a.status === 'complete' && a.host === latest.host && a.health != null).reverse() : [];
+  const m = s?.metrics;
   return (
-    <div className="wrap">
-      <div className="ph"><h1>Dashboard</h1><p className="muted">Schema health, blocked pages and the review queue across your audits.</p></div>
-      {!audits.length ? (
-        <div className="card empty">No audits yet. <Link href="/audits/new">Start a new audit</Link> or try the <Link href="/validator">Schema Validator</Link>.</div>
-      ) : (
+    <div className="wrap hub">
+      <div className="hub-head"><div><h1>Dashboard</h1><p className="muted">Structured data health for your brand domains, based on the latest completed audit.</p></div>
+        <div className="hub-acts"><Link className="btn" href="/audits">View all projects</Link><Link className="btn pri" href="/audits/new">+ New audit</Link></div></div>
+      {!rows.length && <div className="card empty">No audits yet. <Link href="/audits/new">Start a new audit</Link> or try the <Link href="/validator">Schema Validator</Link>.</div>}
+      {rows.length > 0 && !s && <p className="small muted srcline">No audit has analysed any pages yet, so there is nothing to summarise. Failed audits are not used as a source.</p>}
+      {s && m && latest && (
         <>
-          {s && (
-            <>
-              <div className="sech"><h2>Latest: <Link href={`/audits/${s.audit.id}`}>{s.audit.name}</Link></h2><span className={`pill ${AUDIT_PILL[s.audit.displayStatus] ?? 'n'}`}>{s.audit.statusLabel}</span></div>
-              <div className="kpis dash-kpis">
-                <div className="kpi hero"><span className="kl">Schema health</span><b>{s.metrics.health}%</b><span className="ksub">{s.metrics.healthCorrect} correct ÷ {s.metrics.healthExpected} expected properties</span></div>
-                <div className={`kpi ${s.metrics.blocked ? 'bad' : ''}`}><span className="kl">Blocked pages</span><b>{s.metrics.blocked}</b><span className="ksub">of {s.metrics.pages} analysed</span></div>
-                <div className={`kpi ${s.metrics.bySeverity.critical ? 'bad' : ''}`}><span className="kl">Open critical findings</span><b>{s.metrics.bySeverity.critical}</b><span className="ksub">{s.metrics.undecided} finding(s) without a decision</span></div>
-                <div className="kpi"><span className="kl">MLR queue</span><b>{s.metrics.mlrQueue}</b><span className="ksub">Pharma findings awaiting MLR</span></div>
-              </div>
-            </>
-          )}
-          <div className="dash-cols">
-            <div className="card">
-              <div className="sech"><h2>Projects</h2><div className="r"><Link className="btn sm pri" href="/audits/new">New audit</Link></div></div>
-              <ul className="plist">{audits.map((a, i) => {
-                const x = sums[i];
-                return (
-                  <li key={a.id} className="prow" style={{ gridTemplateColumns: 'minmax(0,2fr) minmax(0,1fr) minmax(0,1.2fr) auto' }}>
-                    <div><b><Link href={`/audits/${a.id}`}>{a.name}</Link></b><small>{a.startUrl}</small></div>
-                    <div><span className={`pill ${AUDIT_PILL[x?.audit.displayStatus ?? a.status] ?? 'n'}`}>{x?.audit.statusLabel}</span></div>
-                    <div className="small">{x?.metrics.pages ?? 0} page(s) · health {x?.metrics.health ?? 0}%{x?.metrics.blocked ? <> · <span className="critical">{x.metrics.blocked} blocked</span></> : null}</div>
-                    <div><Link className="btn sm" href={`/audits/${a.id}`}>Open</Link></div>
-                  </li>);
-              })}</ul>
-            </div>
-            <div className="card">
-              <h2>Pages needing attention</h2>
-              {!s?.pages.length ? <p className="muted">No pages analysed yet.</p> : (
-                <ul className="plist">{[...s.pages].sort((p, q) => (q.counts[0] - p.counts[0]) || ((p.score ?? 0) - (q.score ?? 0))).slice(0, 6).map((p) => (
-                  <li key={p.id} style={{ padding: '10px 0', borderTop: '1px solid var(--rule)' }}>
-                    <b className="small">{p.path}</b> <span className={`pill ${p.statusClass}`}>{p.status}</span>
-                    <div className="small muted">{p.pageType} · score {p.score ?? '–'} · health {p.health ? `${p.health.pct}%` : '–'}{p.missing.length ? ` · missing ${p.missing.join(', ')}` : ''}</div>
-                  </li>))}</ul>)}
-            </div>
+          <p className="small muted srcline">Source: <Link href={`/audits/${s.audit.id}`}>{s.audit.name}</Link> · {latest.host} · {latest.status === 'complete' ? 'completed' : 'in review'} {fmtD(latest.updatedAt)} · {m.pages} page(s) analysed</p>
+          <div className="kpis dash-kpis">
+            <div className="kpi hero"><span className="kl">Schema health</span><b>{m.health == null ? '–' : `${m.health}%`}</b>
+              <span className="ksub">{m.health == null ? 'Not measured: no expected properties' : `${m.healthCorrect} correct ÷ ${m.healthExpected} expected properties`}</span>
+              {m.health != null && <HowCalculated site={s.site} pages={s.pages.map((p) => ({ id: p.id, path: p.path, pageType: p.pageType, health: p.health }))} />}</div>
+            <div className={`kpi ${m.bySeverity.critical ? 'bad' : ''}`}><span className="kl">Critical issues</span><b>{m.bySeverity.critical}</b><span className="ksub">{m.bySeverity.high} high · {m.blocked} blocked page(s)</span></div>
+            <div className="kpi"><span className="kl">Coverage of key schema types</span><b>{m.keyTypeCoverage == null ? '–' : `${m.keyTypeCoverage}%`}</b><span className="ksub">Recommended primary types present in the markup</span></div>
+            <div className="kpi"><span className="kl">Decisions pending ({mlr} MLR)</span><b>{pend}</b><span className="ksub">Across audits in review</span></div>
           </div>
         </>
       )}
-      <p className="small muted" style={{ marginTop: 18 }}>Schema health = correct ÷ expected properties. Diagnostic score = weighted validator buckets. Human review required; nothing is published automatically.</p>
+      {rows.length > 0 && (
+        <div className="dash-cols">
+          <section className="card">
+            <div className="sech"><h2>Needs attention</h2><Link className="r small" href="/audits">All projects ({rows.length})</Link></div>
+            {!active.length ? <p className="empty">Nothing needs your attention.</p> : (
+              <ul className="plist">{active.map((a) => (
+                <li key={a.id} className="prow" style={{ gridTemplateColumns: 'minmax(0,2fr) auto auto' }}>
+                  <div><b>{a.name}</b><small>{why(a)}</small></div>
+                  <div><span className={`pill ${AUDIT_PILL[a.status] ?? 'n'}`}>{a.statusLabel}</span></div>
+                  <Link className="btn sm" href={`/audits/${a.id}`}>{act(a)}</Link>
+                </li>))}</ul>)}
+          </section>
+          <section className="card">
+            <div className="sech"><h2>Health trend</h2></div>
+            <p className="small muted" style={{ marginTop: -6 }}>Completed audits · {latest?.host ?? '–'}</p>
+            {!trend.length ? <p className="muted small">No completed audits for this domain yet.</p> : trend.map((a, i) => {
+              const p = trend[i - 1], d = p ? a.health! - p.health! : null;
+              return <div className="trow" key={a.id}><span>{fmtD(a.updatedAt)}</span><Meter v={a.health!} /><span className={`small ${d && d > 0 ? 'ok' : d && d < 0 ? 'critical' : 'muted'}`} style={{ textAlign: 'right' }}>{d == null ? '' : `${d > 0 ? '+' : ''}${d}`}</span></div>;
+            })}
+            {trend.length > 1 && <p className="small muted" style={{ marginTop: 10 }}>Critical issues: {trend[0].critical} → {trend[trend.length - 1].critical} since {fmtD(trend[0].updatedAt)}.</p>}
+          </section>
+        </div>
+      )}
+      <p className="small muted" style={{ marginTop: 18 }}>Schema health = correct ÷ expected properties. The diagnostic score in the validator is separate. Human review required; nothing is published automatically.</p>
     </div>
   );
 }

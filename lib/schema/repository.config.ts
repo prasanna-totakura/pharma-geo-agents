@@ -65,8 +65,15 @@ export const ENUMS = {
 /** Promotional, comparative or absolute claim (critical, blocks). */
 // `100%` sits outside the trailing \b: after '%' there is no word boundary (prototype bug).
 export const CLAIM_RE = /\b(?:(?:cure[sd]?|guarantee[sd]?|safest|safer|best|miracle|no side effects|works faster|better than|risk[- ]free|proven to)\b|100%)/i;
+/** Approval / indication statements: claims about regulatory status or use, routed to MLR (not auto-removed). */
+export const APPROVAL_CLAIM_RE = /\b(?:(?:fda|ema|mhra)[- ]approved|approved (?:to treat|for (?:the treatment|use|certain|people|patients|adults|children))|indicated (?:for|to|in)|approved by the (?:fda|ema|mhra))\b/i;
+/** Properties whose Schema.org range is an entity, where a sentence of plain text is the wrong value type. */
+export const ENTITY_RANGE: Record<string, string> = { geographicArea: 'AdministrativeArea', healthCondition: 'MedicalCondition', funder: 'Organization', sponsor: 'Organization' };
 /** Disease names: a `description` naming one the page does not name is a possible off-label statement. */
 export const DISEASE_RE = /\b(blood pressure|hypertension|diabetes|cancer|heart failure|obesity|alzheimer'?s?|asthma|depression|stroke prevention|heart attack)\b/i;
+
+/** Condition names used to detect condition pages and MedicalCondition evidence (titles, URLs, headings). */
+export const CONDITION_RE = /\b(high (?:bad )?(?:ldl[- ]?c? )?cholesterol|(?:high )?ldl[- ]?c(?:holesterol)?|hyperlipidemia|hypercholesterolemia|(?:high )?blood pressure|hypertension|(?:type [12] )?diabetes|heart failure|atrial fibrillation|obesity|alzheimer'?s(?: disease)?|asthma|copd|psoriasis|(?:rheumatoid |psoriatic )?arthritis|crohn'?s disease|ulcerative colitis|multiple sclerosis|migraine|depression|schizophrenia|hiv|hepatitis [bc]|melanoma|(?:non-small cell |small cell )?lung cancer|(?:triple-negative )?breast cancer|(?:urothelial |bladder |non-muscle invasive bladder )cancer|bladder cancer|(?:colorectal|gastric|cervical|endometrial|esophageal|head and neck|kidney|liver|ovarian|prostate|renal cell|skin) cancer|(?:hodgkin|non-hodgkin) lymphoma|lymphoma|leukemia|myeloma|carcinoma)\b/i;
 
 /** Page types where Product/Offer markup is a critical pharma finding (prescription-medicine pages). */
 export const RX_PAGE_TYPES = new Set(['Branded medicine', 'Prescribing information', 'Safety information', 'HCP resource', 'Savings / access']);
@@ -81,6 +88,7 @@ export const GOOGLE: Record<string, { feature: string; required: readonly string
   FAQPage: { feature: 'FAQ (restricted)', required: ['mainEntity'], recommended: [], note: 'Shown only for well-known, authoritative government and health websites.' },
   Organization: { feature: 'Organization', required: [], recommended: ['logo', 'url', 'name', 'sameAs'] },
   Product: { feature: 'Product snippets', required: ['name'], recommended: ['offers', 'review', 'aggregateRating'], note: 'Prescription medicines are not appropriate for commercial product markup.' },
+  WebSite: { feature: 'Site name', required: ['name', 'url'], recommended: ['alternateName'], note: 'Google reads the site name from WebSite markup on the homepage.' },
   HowTo: { feature: 'HowTo (retired)', required: [], recommended: [], note: 'Google no longer shows HowTo rich results.' },
 };
 export const NO_GOOGLE_FEATURE_RE = /^(Drug|Medical|DrugStrength|DrugClass|DrugCost|Hospital|Physician)/;

@@ -3,7 +3,7 @@
 import type { Evidence, Audience } from '../schema/types';
 import type { PageType } from '../schema/pageTypes';
 import type { Extracted, Segment } from './extract';
-import { DISEASE_RE } from '../schema/repository.config';
+import { CONDITION_RE, DISEASE_RE } from '../schema/repository.config';
 import { gatedValues } from './sections';
 
 export type Profile = { brand?: string; molecule?: string; organisation?: string };
@@ -23,13 +23,16 @@ export function isoDate(s: string): string | null {
   return null;
 }
 
+/** "HIGH BAD CHOLESTEROL" → "High bad cholesterol"; keeps short acronyms such as LDL-C. */
+const tidyCondition = (v: string) => v.split(/\s+/).map((w, i) => (/^[A-Z0-9-]{2,5}$/.test(w) && /[A-Z]/.test(w) && w.length <= 5 && !/^(HIGH|BAD)$/.test(w) ? w : i ? w.toLowerCase() : w[0].toUpperCase() + w.slice(1).toLowerCase())).join(' ');
+
 const find = (segs: Segment[], re: RegExp) => { for (const s of segs) { const m = s.text.match(re); if (m) return { m, s }; } return null; };
 
 /** Brand from a ®/™ mark in the H1 or title when no profile is set. */
 export function detectBrand(x: Extracted): { value: string; selector: string } | null {
   const h1 = x.segments.find((s) => s.tag === 'h1');
   for (const [txt, sel] of [[h1?.text ?? '', h1?.selector ?? 'h1'], [x.title, 'title']] as const) {
-    const m = txt.match(/([A-Z][A-Za-z0-9-]{2,})\s*[®™]/);
+    const m = txt.match(/([A-Z][A-Za-z0-9-]{2,}(?:\s+[A-Z][A-Z0-9-]{2,})?)\s*[®™]/);
     if (m) return { value: m[1], selector: sel };
   }
   return null;
@@ -39,7 +42,8 @@ export function detectEvidence(url: string, origin: string, x: Extracted, pageTy
   const ev: Ev = {};
   const det = (k: string, value: string | undefined | null, selector: string, note?: string) => { if (value && value.trim()) ev[k] = { value: value.trim(), selector, source: 'detected', ...(note ? { note } : {}) }; };
   const pro = (k: string, value: string | undefined) => { if (value && !ev[k]) ev[k] = { value, selector: 'Approved brand profile', source: 'profile' }; };
-  const segs = x.segments;
+  // The <title> is visible in the browser tab and search results: usable as evidence with selector "title".
+  const segs = [...x.segments, { id: 's0', selector: 'title', text: x.title, tag: 'title' }];
   const pageUrl = x.canonical || url;
   const pageNodes = ['MedicalWebPage', 'WebPage', 'AboutPage', 'CollectionPage', 'FAQPage'];
 
@@ -88,8 +92,10 @@ export function detectEvidence(url: string, origin: string, x: Extracted, pageTy
     const h = x.h1.match(/^(?:what is|understanding|about|living with)\s+(.+?)\??$/i);
     if (pageType === 'Disease education' && h) det('MedicalCondition.name', h[1], 'h1');
     else {
-      const d = find(segs.filter((s) => /^h[1-3]$/.test(s.tag)), new RegExp(DISEASE_RE.source, 'i'));
-      if (d && pageType !== 'Branded medicine') det('MedicalCondition.name', d.m[0], d.s.selector);
+      // Branded medicine: only the <title> or H1 (what the page is about), never a passing mention.
+      const pool = pageType === 'Branded medicine' ? segs.filter((s) => s.tag === 'title' || s.tag === 'h1') : segs.filter((s) => /^(h[1-3]|title)$/.test(s.tag));
+      const d = find(pool, new RegExp(`${CONDITION_RE.source}|${DISEASE_RE.source}`, 'i'));
+      if (d) det('MedicalCondition.name', tidyCondition(d.m[0]), d.s.selector);
     }
   }
   if (pageType === 'Clinical study') {

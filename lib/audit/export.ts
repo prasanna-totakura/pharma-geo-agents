@@ -77,10 +77,10 @@ export async function workbook(auditId: string): Promise<Buffer> {
   const m = s.metrics;
   ([
     ['Audit', s.audit.name], ['Start URL', s.audit.startUrl], ['Status', s.audit.statusLabel], ['Exported', new Date().toISOString()],
-    ['Schema health (correct ÷ expected properties)', `${m.health}% (${m.healthCorrect} ÷ ${m.healthExpected})`],
+    ['Schema health (correct ÷ expected properties)', m.health == null ? 'Not measured' : `${m.health}% (${m.healthCorrect} ÷ ${m.healthExpected})`],
     ['Key-type coverage', `${m.keyTypeCoverage}%`], ['Pages analysed', m.pages], ['Blocked pages (open critical pharma finding)', m.blocked],
     ['Open findings', `${m.bySeverity.critical} critical · ${m.bySeverity.high} high · ${m.bySeverity.medium} medium · ${m.bySeverity.low} low`],
-    ['GEO readiness checks passed', `${m.geo}%`], ['MLR queue', m.mlrQueue],
+    ['GEO readiness checks passed', m.geo == null ? 'Not applicable' : `${m.geo}% (${m.geoPassed} of ${m.geoCounted} applicable checks)`], ['MLR queue', m.mlrQueue],
     ['Scores', 'Schema health = correct ÷ expected properties. Diagnostic score = weighted validator buckets. Google eligibility is reported separately and not scored.'],
     ['Review', REVIEW_NOTE],
   ] as [string, unknown][]).forEach((r) => sum.addRow(r.map(txt)));

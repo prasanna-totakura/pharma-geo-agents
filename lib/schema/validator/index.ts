@@ -1,7 +1,7 @@
 // Pharma schema validator (validator skill). Deterministic: no LLM, no network.
 // Production fix from logic doc section 11: every applicable check runs on every value.
 import {
-  APPROVAL_TYPES, CLAIM_RE, DISEASE_RE, ENUMS, GOOGLE, NO_GOOGLE_FEATURE_RE, REPO_TYPES, RX_PAGE_TYPES, isGated, requiredFor,
+  APPROVAL_CLAIM_RE, APPROVAL_TYPES, CLAIM_RE, DISEASE_RE, ENTITY_RANGE, ENUMS, GOOGLE, NO_GOOGLE_FEATURE_RE, REPO_TYPES, RX_PAGE_TYPES, isGated, requiredFor,
 } from '../repository.config';
 import { isEnumMember, isKnownType, propsFor, supersededBy } from '../vocab';
 import { extractScript, isRef, nodesOf, showPath, topNodes, typesOf, type JsonObj, type Path } from '../jsonld';
@@ -132,9 +132,10 @@ export function validate(text: string, opts: ValidateOptions = {}): ValidationRe
             canFix ? 'Values were found on the page.' : 'Values must come from approved content; the agent will not invent them.');
         }
         google.push({ type: T, feature: g.feature, ok: !miss.length, missing: miss, note: g.note ?? '' });
-      } else if (NO_GOOGLE_FEATURE_RE.test(T) && !noGoogle.has(T)) {
+      } else if (!noGoogle.has(T) && !['ListItem', 'Question', 'Answer', 'DrugStrength'].includes(T)) {
+        // Every type gets a row, so the table is complete (no row ≠ not checked).
         noGoogle.add(T);
-        google.push({ type: T, feature: 'None', ok: null, missing: [], note: 'Valid vocabulary; no Google rich result feature.' });
+        google.push({ type: T, feature: 'None', ok: null, missing: [], note: NO_GOOGLE_FEATURE_RE.test(T) || T === 'Substance' ? 'Valid vocabulary; no Google rich result feature for medical types.' : 'Valid vocabulary; no Google rich result feature.' });
       }
 
       // 3. Repository required properties (top-level nodes with content)
@@ -181,6 +182,12 @@ export function validate(text: string, opts: ValidateOptions = {}): ValidationRe
         }
       }
       if (k === 'pregnancyCategory') add('pregnancy-category', 'medium', 'pharma', 'pregnancyCategory reflects legacy letter categories; check current labelling rules before use.', kp);
+      if (k === 'recognizingAuthority' && typeof v === 'string')
+        add('recognizing-authority', 'medium', 'relationships', `recognizingAuthority is plain text ("${short(v, 40)}"). It means the authority that recognises the entity (for example a regulator), not the manufacturer; use manufacturer → Organization @id for the company.`, kp,
+          { label: 'Remove recognizingAuthority', op: { kind: 'remove', path: kp } }, 'A misused property states a relationship that is not true.');
+      if (ENTITY_RANGE[k] && typeof v === 'string' && (v.length > 40 || /[.!?]\s|\b(intended|only|this site)\b/i.test(v)))
+        add('value-type', 'medium', 'vocabulary', `"${k}" expects a ${ENTITY_RANGE[k]}, not a sentence ("${short(v, 60)}").`, kp, undefined,
+          k === 'geographicArea' ? 'Use an AdministrativeArea such as {"@type": "Country", "name": "United States"}.' : `Use a ${ENTITY_RANGE[k]} entity with a name.`);
       if (k === 'manufacturer' && typeof v === 'string')
         add('manufacturer-text', 'medium', 'relationships', 'manufacturer is plain text; link the Organization entity by @id.', kp,
           org ? { label: 'Link to Organization @id', op: { kind: 'set', path: kp, value: { '@id': org } } } : undefined);
@@ -200,6 +207,9 @@ export function validate(text: string, opts: ValidateOptions = {}): ValidationRe
           add('claim', 'critical', 'pharma', `Promotional, comparative or absolute claim: "${short(s)}".`, kp,
             { label: inQA ? 'Remove this question' : `Remove "${k}"`, op: { kind: 'remove', path: inQA ? qPath : kp } }, 'Claims need substantiation and MLR approval.');
         }
+        if (!CLAIM_RE.test(s) && APPROVAL_CLAIM_RE.test(s))
+          add('approval-claim', 'high', 'pharma', `Approval or indication claim in markup: "${short(s)}". MLR review required.`, kp,
+            undefined, 'Statements such as "FDA-approved", "approved to treat" or "indicated for" are regulated claims: structured data repeats them out of context, so MLR must approve the wording.');
         if (corpus && k === 'description') {
           const named = [...s.matchAll(new RegExp(DISEASE_RE.source, 'gi'))].map((m) => nrm(m[0]));
           const unsupported = named.filter((d) => !corpusDiseases.has(d));
@@ -259,6 +269,42 @@ export function validate(text: string, opts: ValidateOptions = {}): ValidationRe
     else add('ref-dangling', 'medium', 'relationships', `@id ${r} is referenced but not defined in this markup or anywhere else on the site.`, null, undefined,
       'A reference that points to nothing breaks the link between entities. Add the entity or remove the reference.');
   }
+  // Substance used for a marketed medicine (Repository rule: use Drug when a specific medicine is the main subject).
+  const brandEv = ctx ? (pageEvidence(ctx, 'Drug.name')?.value ?? ctx.profile.brand) : undefined;
+  for (const { n, path } of nodes) {
+    if (!typesOf(n).includes('Substance') || typesOf(n).includes('Drug')) continue;
+    const nm = typeof n.name === 'string' ? n.name : '';
+    if (/[®™]/.test(nm) || (brandEv && nm && valuesAgree(nm.replace(/[®™]/g, ''), brandEv)) || (ctx && RX_PAGE_TYPES.has(ctx.pageType) && nm))
+      add('substance-for-drug', 'high', 'repository', `Substance is used for the marketed medicine "${short(nm, 50)}". Use Drug when a specific marketed medicine is the main subject.`, [...path, '@type'], undefined,
+        'Substance describes a chemical substance; consumers do not read it as a medicine with a brand, prescription status and manufacturer.');
+  }
+  // Unlinked entities: several top-level nodes with no @id and nothing linking them.
+  const topList = topNodes(o).filter((n) => Object.keys(n).some((k) => !k.startsWith('@')));
+  const linkProps = ['mainEntity', 'about', 'isPartOf', 'publisher', 'manufacturer', 'mainEntityOfPage', 'medicalAudience', 'breadcrumb', 'author', 'reviewedBy', 'subjectOf'];
+  if (topList.length > 1) {
+    const noId = topList.filter((n) => !n['@id']);
+    const linked = topList.some((n) => linkProps.some((k) => n[k] != null && typeof n[k] === 'object'));
+    if (noId.length > 1 && !linked)
+      add('entities-unlinked', 'medium', 'relationships', `${topList.length} top-level entities (${topList.map((n) => typesOf(n)[0]).join(', ')}) have ${noId.length === topList.length ? 'no @id and ' : ''}no links between them (mainEntity, about, publisher).`, null, undefined,
+        'Without @id references, consumers cannot tell which medicine the page is about or who publishes it. Give each entity an @id and link them.');
+  }
+  const pageNode = topList.find((n) => typesOf(n).some((t) => ['MedicalWebPage', 'WebPage', 'AboutPage', 'CollectionPage'].includes(t)));
+  const subject = topList.find((n) => typesOf(n).some((t) => ['Drug', 'Substance', 'MedicalCondition', 'MedicalTrial'].includes(t)));
+  if (pageNode && subject && !pageNode.mainEntity && !pageNode.about)
+    add('page-no-main-entity', 'medium', 'relationships', `The ${typesOf(pageNode)[0]} does not link to the ${typesOf(subject)[0]} it is about (no mainEntity / about).`, null, undefined,
+      'Link the page node to its main subject by @id: "mainEntity": {"@id": "…#drug"}.');
+  topNodes(o).forEach((n, i) => {
+    if (typesOf(n).includes('MedicalAudience') && !Array.isArray(o) && !Array.isArray((o as JsonObj)['@graph'])) return; // root node: nothing to attach to
+    if (typesOf(n).includes('MedicalAudience'))
+      add('audience-standalone', 'medium', 'relationships', 'MedicalAudience is a separate top-level node; attach it to the page as MedicalWebPage.medicalAudience.', Array.isArray(o) ? [i] : ['@graph', i], undefined,
+        'A standalone audience node says nothing about which page it applies to.');
+  });
+  const byType = new Map<string, JsonObj[]>();
+  for (const n of topList) if (!n['@id']) { const t = typesOf(n)[0]; if (t) byType.set(t, [...(byType.get(t) ?? []), n]); }
+  for (const [t, ns] of byType) if (ns.length > 1 && !['ListItem', 'Question'].includes(t))
+    add('duplicate-entity', 'medium', 'relationships', `${ns.length} ${t} nodes on the same page with no @id (${ns.map((n) => short(String(n.name ?? '?'), 30)).join(' / ')}).`, null, undefined,
+      'Unidentified duplicates read as unrelated or conflicting entities. Give each an @id, or keep one.');
+
   const looseOrgs = new Set(nodes.filter(({ n }) => !n['@id'] && typesOf(n).includes('Organization') && n.name).map(({ n }) => nrm(n.name)));
   if (looseOrgs.size > 1) add('orgs-unlinked', 'medium', 'relationships', 'Several unlinked Organization entities with different names.', null);
 

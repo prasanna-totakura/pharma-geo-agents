@@ -1,10 +1,8 @@
 import { NextResponse } from 'next/server';
-import { desc, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { getDb, schema } from '@/lib/db';
 import { createAudit } from '@/lib/server/store';
 import { BlockedUrlError } from '@/lib/crawl/guard';
-import { displayStatus, STATUS_LABEL } from '@/lib/audit/run';
+import { listAudits } from '@/lib/audit/list';
 
 const Body = z.object({
   name: z.string().max(120).optional(),
@@ -29,11 +27,5 @@ export async function POST(req: Request) {
 }
 
 export async function GET() {
-  const db = await getDb();
-  const audits = await db.select().from(schema.audits).orderBy(desc(schema.audits.createdAt));
-  const pc = await db.select({ auditId: schema.pages.auditId, n: sql<number>`count(*)::int` }).from(schema.pages).groupBy(schema.pages.auditId);
-  const fc = await db.select({ auditId: schema.findings.auditId, n: sql<number>`count(*)::int` }).from(schema.findings)
-    .where(sql`${schema.findings.state} <> 'resolved' and ${schema.findings.severity} = 'critical'`).groupBy(schema.findings.auditId);
-  const n = (rows: { auditId: string; n: number }[], id: string) => Number(rows.find((r) => r.auditId === id)?.n ?? 0);
-  return NextResponse.json({ audits: audits.map((a) => ({ id: a.id, name: a.name, startUrl: a.startUrl, mode: a.mode, pageLimit: a.pageLimit, createdAt: a.createdAt, updatedAt: a.updatedAt, status: displayStatus(a), statusLabel: STATUS_LABEL[displayStatus(a)], pages: n(pc, a.id), critical: n(fc, a.id) })) });
+  return NextResponse.json({ audits: await listAudits() });
 }
