@@ -42,6 +42,17 @@ function dispatcher(test: boolean): Dispatcher {
 const LOGIN_PATH_RE = /\/(log-?in|sign-?in|signin|auth|sso|account\/login|oauth)(\/|$|\?)/i;
 
 export async function safeFetch(raw: string, o: FetchOptions = {}): Promise<FetchResult> {
+  try { return await fetchOnce(raw, o); }
+  catch (e) {
+    // Browsers upgrade http to https: when an http:// URL fails at the network level, try https:// once.
+    if (/^http:\/\//i.test(raw) && !(e instanceof BlockedUrlError)) {
+      try { return await fetchOnce(raw.replace(/^http:/i, 'https:'), o); } catch { /* report the original error */ }
+    }
+    throw e;
+  }
+}
+
+async function fetchOnce(raw: string, o: FetchOptions): Promise<FetchResult> {
   const timeoutMs = o.timeoutMs ?? 10_000;
   const maxBytes = o.maxBytes ?? 3_000_000;
   const test = !!o.allowPrivateForTests;
@@ -60,7 +71,13 @@ export async function safeFetch(raw: string, o: FetchOptions = {}): Promise<Fetc
         await res.body?.cancel();
         const next = new URL(res.headers.get('location')!, url).toString();
         check(next); // throws for blocked targets (SSRF after redirect)
-        if (o.scopeUrl && !sameSite(next, o.scopeUrl)) throw new BlockedUrlError(`Redirects outside the domain in scope (to ${new URL(next).hostname}).`);
+        if (o.scopeUrl && !sameSite(next, o.scopeUrl)) {
+          const n = new URL(next);
+          const kind = /maint|outage|unavailable|coming-soon/i.test(n.pathname) ? ' It looks like a maintenance page: the site may be temporarily offline.'
+            : res.status === 301 || res.status === 308 ? ` This is a permanent redirect (HTTP ${res.status}): the site has probably moved. To audit it, add ${n.hostname} to Domains in scope or start the audit from https://${n.hostname}/.`
+            : ` To audit the target, add ${n.hostname} to Domains in scope.`;
+          throw new BlockedUrlError(`Redirects outside the domain in scope (to ${n.hostname}${n.pathname === '/' ? '' : n.pathname}).${kind}`);
+        }
         if (LOGIN_PATH_RE.test(new URL(next).pathname)) {
           return { url: raw, finalUrl: next, status: res.status, contentType: '', body: '', redirects: [...redirects, next], loginGated: true };
         }

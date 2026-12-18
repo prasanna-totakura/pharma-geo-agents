@@ -37,7 +37,9 @@ async function counts(auditId: string) {
 async function addUrls(auditId: string, urls: string[], limit: number) {
   const db = await getDb();
   const existing = await db.select({ url: schema.auditUrls.url, position: schema.auditUrls.position, state: schema.auditUrls.state }).from(schema.auditUrls).where(eq(schema.auditUrls.auditId, auditId));
-  const have = new Set(existing.map((e) => e.url.replace(/#.*$/, '')));
+  // Also skip URLs already analysed as the target of a redirect (e.g. example.com/ → www.example.com/).
+  const analysed = await db.select({ finalUrl: schema.pages.finalUrl }).from(schema.pages).where(eq(schema.pages.auditId, auditId));
+  const have = new Set([...existing.map((e) => e.url.replace(/#.*$/, '')), ...analysed.map((p) => p.finalUrl.replace(/#.*$/, ''))]);
   let pos = existing.reduce((m, e) => Math.max(m, e.position), -1) + 1;
   const live = existing.filter((e) => e.state === 'pending' || e.state === 'done').length;
   const room = Math.min(limit - live, limit * 3 - existing.length);
@@ -96,8 +98,8 @@ export async function runBatch(auditId: string, o: RunOpts = {}): Promise<BatchR
       }
       // A URL that redirects (or canonicalises) to a page already analysed is a duplicate, not a new page.
       const dup = await db.select({ id: schema.pages.id }).from(schema.pages).where(and(eq(schema.pages.auditId, auditId), eq(schema.pages.finalUrl, r.page.finalUrl)));
-      if (dup.length && next.url.replace(/#.*$/, '') !== r.page.finalUrl) {
-        await mark('skipped', `Redirects to ${r.page.finalUrl} (already analysed)`);
+      if (dup.length) {
+        await mark('skipped', next.url.replace(/#.*$/, '') !== r.page.finalUrl ? `Redirects to ${r.page.finalUrl} (already analysed)` : 'Already analysed (reached earlier through a redirect)');
         await logEvent(auditId, `${next.url} redirects to ${r.page.finalUrl}, which is already analysed; counted once.`);
         if (a.mode === 'domain') await addUrls(auditId, r.page.links.filter((u) => sameSite(u, a.origin) && !/\.(pdf|jpe?g|png|gif|svg|zip|docx?|xlsx?|mp4)(\?|$)/i.test(u)), a.pageLimit);
         continue;
