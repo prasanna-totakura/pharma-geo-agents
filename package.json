@@ -14,21 +14,20 @@
     "vocab:build": "tsx scripts/build-vocab.ts",
     "seed:sample": "tsx scripts/seed-sample.ts",
     "demo": "tsx scripts/demo.ts",
-    "vercel-build": "tsx scripts/migrate.ts && tsx scripts/seed-sample.ts --if-missing && next build"
+    "vercel-build": "tsx scripts/migrate.ts && tsx scripts/seed-sample.ts --if-missing && next build",
+    "setup:crawler": "node scripts/setup-crawler.mjs",
+    "test:crawler": "node -e \"process.exit(require('child_process').spawnSync(require('fs').existsSync('.venv/Scripts/python.exe')?'.venv/Scripts/python.exe':'.venv/bin/python',['-m','unittest','discover','-s','crawler/tests','-t','.'],{stdio:'inherit'}).status)\""
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.21.0",
     "@electric-sql/pglite": "^0.6.3",
     "@neondatabase/serverless": "^1.2.2",
-    "cheerio": "^1.2.0",
     "drizzle-orm": "^0.45.4",
     "exceljs": "^4.4.0",
     "ipaddr.js": "^2.5.0",
     "next": "^16.5.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "robots-parser": "^3.1.2",
-    "undici": "^8.14.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {

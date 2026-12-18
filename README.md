@@ -13,6 +13,9 @@ no cloud service. The Claude API is optional.
 ### 1. Prerequisites
 
 - **Node.js 22 LTS** (20.9 or newer works). Download it from https://nodejs.org. Check your version with `node -v`.
+- **Python 3.10 or newer** for the crawler. Download it from https://www.python.org/downloads/ (on
+  Windows, tick "Add python.exe to PATH" in the installer). Check with `python3 --version` (Mac) or
+  `py --version` (Windows). `npm run demo` installs the crawler's packages for you.
 - **Git.** On a Mac it is installed with the Xcode command line tools (`xcode-select --install`). On Windows, use https://git-scm.com.
 
 ### 2. Clone and install
@@ -53,11 +56,12 @@ npm run demo
 This one command:
 
 1. creates `.env.local` if it is missing;
-2. sets up the local database in `./.data`;
-3. loads the **SAMPLE** audit (a fictional brand, "Cardivex" by "Velora Pharma", served from a
+2. sets up the Python crawler in `./.venv` (first run only; needs internet access to pypi.org);
+3. sets up the local database in `./.data`;
+4. loads the **SAMPLE** audit (a fictional brand, "Cardivex" by "Velora Pharma", served from a
    built-in test site, so no internet is needed);
-4. builds the app (about a minute, first run only);
-5. starts the app.
+5. builds the app (about a minute, first run only);
+6. starts the app.
 
 ### 5. Open the app
 
@@ -77,6 +81,7 @@ your own audits.
 | --- | --- |
 | "Port 3000 is in use" | Another copy of the app is running. Stop it with Ctrl+C, or use another port as above. |
 | "Node … is too old" | Install Node 22 LTS, then run `npm install` again. |
+| "Python 3.10 or newer was not found" or "The Python crawler is not set up" | Install Python (see Prerequisites), then run `npm run setup:crawler`. To use a specific interpreter, set `PYTHON` for the setup (or `PYTHON_CRAWLER` for the app). |
 | A live site can't be audited | You need internet access. Corporate proxies are supported through `HTTPS_PROXY`. Some sites block bots or build their pages with JavaScript; the audit reports that. |
 | You want to start from scratch | Stop the app, delete the `.data` folder, then run `npm run demo`. |
 
@@ -112,12 +117,14 @@ your own audits.
   match is unclear, the value stays empty.
 - **No Product/Offer on prescription-medicine pages.**
 - **Auto-fixes** only remove, link, reformat or copy a value from page evidence.
-- **Crawling** covers public pages only:
+- **Crawling** (Python: httpx, lxml, protego, extruct) covers public pages only:
   - robots.txt is respected;
   - there is a 10-second timeout and a page limit;
   - login pages are skipped and no credentials are sent;
   - localhost, private and internal addresses, cloud metadata hosts and non-web schemes are refused,
-    including after redirects.
+    including after redirects; without a proxy, the resolved IP addresses are checked again when connecting;
+  - when a site can't be reached, the reason is shown in plain language (DNS, refused connection,
+    timeout, certificate, network or proxy setting, bot protection, off-domain or maintenance redirect).
 - **Page text is treated as untrusted data**, including any text sent to the optional LLM.
 - **Decisions are review records.** A finding resolves only when a re-crawl no longer shows it.
 
@@ -131,12 +138,15 @@ your own audits.
 | `DATABASE_URL` | empty | Empty means the embedded database in `./.data`. A `postgres://` URL means a hosted Postgres such as Neon (used later for Vercel). |
 | `CRAWL_PAGE_LIMIT` | `25` | Default page limit for domain audits. |
 | `CRAWL_USER_AGENT` | `SchemaIntelligenceBot/0.1 …` | Sent with every request. |
+| `PYTHON_CRAWLER` | empty | Empty means `./.venv`. Set a path to another Python interpreter that has `crawler/requirements.txt` installed. |
 | `FEATURE_COMPETITORS` | `false` | Competitor analysis is not built in v1. |
 
 ## Developer commands
 
 ```bash
-npm test             # 88 tests (validator, crawler and SSRF guard, generator, health, audit, review, exports)
+npm test             # all tests (validator, crawler and SSRF guard, generator, health, audit, review, exports); includes the Python crawler tests
+npm run setup:crawler  # create ./.venv and install the Python crawler packages (crawler/requirements.txt)
+npm run test:crawler   # the Python crawler's own unit tests only
 npm run lint         # TypeScript check
 npm run build        # production build
 npm run dev          # development server (run npm run seed:sample first for the sample)
@@ -144,7 +154,8 @@ npm run seed:sample  # reload the SAMPLE audit (stop the app first: the local da
 ```
 
 Project layout: `app/` (pages and API routes), `lib/schema/` (repository rules, validator, generator,
-health), `lib/crawl/` (safe fetch, robots, extraction, evidence, labelled sections), `lib/audit/`
+health), `crawler/` (the Python crawler: safe fetch, robots.txt, sitemaps, extraction, failure reasons), `lib/crawl/`
+(bridge to the Python crawler, classification, evidence, labelled sections), `lib/audit/`
 (batched runner, summary, GEO checks, exports), `lib/db/` (Drizzle schema), `tests/` (fixtures are
 the fictional Cardivex site), `.claude/skills/` (the agent skills these rules come from),
 `prototype/` (the original static prototype) and `docs/`.
@@ -155,7 +166,8 @@ the fictional Cardivex site), `.claude/skills/` (the agent skills these rules co
   GEO Accelerator Schema Library; see "Items to check" below.
 - **Pages built by JavaScript can't be read.** The crawler reads the HTML the server sends. Pages whose
   content or JSON-LD is added by JavaScript or a tag manager show as having almost no text or no
-  markup, and the GEO "Raw HTML availability" check flags them.
+  markup, and the GEO "Raw HTML availability" check flags them. Microdata is read too (converted to
+  JSON-LD for validation); RDFa is not.
 - **Bot protection can block crawling.** Some sites block automated requests, or redirect off-domain
   (for example the www.eliquis.com homepage). Those URLs are excluded with the reason shown.
 - **Gated-section extraction is in English** and relies on clear headings or labels. Unlabelled safety

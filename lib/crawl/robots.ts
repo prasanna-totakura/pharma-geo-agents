@@ -1,23 +1,22 @@
-// robots.txt: 404 = everything allowed; 5xx / unreachable = nothing allowed (conservative, as Google does).
-import robotsParser from 'robots-parser';
-import { safeFetch, type FetchOptions } from './fetch';
+// robots.txt, implemented in Python with protego (crawler/robots.py): 4xx = everything allowed;
+// 5xx / unreachable = nothing allowed (conservative, as Google does).
 import { config } from '../config';
-import { explainError } from './explain';
+import { callPython } from './python';
+import { pyOpts, type FetchOptions } from './fetch';
 
 /** `unreachable`: the site itself could not be reached (not a robots.txt rule); the plain-language reason. */
-export type Robots = { isAllowed: (url: string) => boolean; sitemaps: string[]; note: string; unreachable?: string };
+export type Robots = { isAllowed: (url: string) => Promise<boolean>; sitemaps: string[]; note: string; unreachable?: string };
+
+type Loaded = { mode: 'all' | 'none' | 'rules'; txt: string; sitemaps: string[]; note: string; unreachable?: string };
 
 export async function loadRobots(origin: string, o: FetchOptions = {}): Promise<Robots> {
-  const url = `${origin}/robots.txt`;
-  const ua = config.userAgent().split('/')[0];
-  try {
-    const r = await safeFetch(url, { ...o, scopeUrl: origin, accept: 'text/plain,*/*' });
-    if (r.status >= 400 && r.status < 500) return { isAllowed: () => true, sitemaps: [], note: `robots.txt not found (${r.status}); all paths allowed.` };
-    if (r.status >= 500) return { isAllowed: () => false, sitemaps: [], note: `robots.txt returned ${r.status}; crawling stopped to be safe.` };
-    const p = robotsParser(url, r.body);
-    return { isAllowed: (u) => p.isAllowed(u, ua) !== false, sitemaps: p.getSitemaps(), note: 'robots.txt respected.' };
-  } catch (e) {
-    const why = explainError(e);
-    return { isAllowed: () => false, sitemaps: [], unreachable: why, note: `The site could not be reached: ${why} Nothing was crawled.` };
-  }
+  const ua = config.userAgent();
+  const r = (await callPython('robots', { origin, ua, opts: pyOpts(o) })).result as Loaded;
+  const cache = new Map<string, boolean>();
+  const isAllowed = async (url: string) => {
+    if (r.mode !== 'rules') return r.mode === 'all';
+    if (!cache.has(url)) cache.set(url, ((await callPython('allowed', { txt: r.txt, urls: [url], ua })).result as boolean[])[0]);
+    return cache.get(url)!;
+  };
+  return { isAllowed, sitemaps: r.sitemaps, note: r.note, ...(r.unreachable ? { unreachable: r.unreachable } : {}) };
 }

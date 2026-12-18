@@ -1,7 +1,9 @@
-// Crawl one page: fetch → extract → classify → evidence → existing markup. No DB access here.
-import { safeFetch, type FetchOptions } from './fetch';
-import { botWall, explainError, explainStatus } from './explain';
-import { combineJsonld, extract, type Extracted } from './extract';
+// Crawl one page: Python fetches and extracts (crawler/__main__.py "page"); classification, evidence and
+// existing markup stay here. No DB access here.
+import { config } from '../config';
+import { callPython, normUrl } from './python';
+import { pyOpts, type FetchOptions } from './fetch';
+import { combineJsonld, normaliseExtracted, type Extracted } from './extract';
 import { classify } from './classify';
 import { detectEvidence, detectBrand, type Profile } from './evidence';
 import type { Audience, Evidence } from '../schema/types';
@@ -15,25 +17,19 @@ export type CrawledPage = {
 };
 export type CrawlOutcome = { ok: true; page: CrawledPage } | { ok: false; reason: string; skipped: boolean };
 
+type PageReply = { ok: true; status: number; finalUrl: string; extracted: Extracted } | { ok: false; reason: string; skipped: boolean };
+
 export async function crawlPage(url: string, origin: string, profile: Profile, o: FetchOptions = {}): Promise<CrawlOutcome> {
-  let r;
-  try { r = await safeFetch(url, { ...o, scopeUrl: origin }); }
-  catch (e) { return { ok: false, reason: explainError(e), skipped: (e as Error).name === 'BlockedUrlError' }; }
-  if (r.loginGated) return { ok: false, reason: 'Login-gated page excluded (no credentials are sent).', skipped: true };
-  if (r.status >= 400) return { ok: false, reason: explainStatus(r.status, r.body), skipped: false };
-  // Some bot walls answer 200 with a challenge page instead of the content.
-  const wall = botWall(r.body);
-  if (wall && r.body.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').length < 3000)
-    return { ok: false, reason: `The site answered with ${wall} (a challenge page instead of the content), which blocks automated crawlers.`, skipped: false };
-  if (!/html/i.test(r.contentType)) return { ok: false, reason: `Not an HTML page (${r.contentType || 'unknown type'}).`, skipped: true };
-  const x = extract(r.body, r.finalUrl);
-  if (x.hasPasswordField && x.text.length < 4000) return { ok: false, reason: 'Login-gated page excluded (password form).', skipped: true };
-  const c = classify(r.finalUrl, x, profile.brand);
-  const evidence = detectEvidence(r.finalUrl, origin, x, c.pageType, c.audience, profile);
+  const r = (await callPython('page', { url, scope: origin, ua: config.userAgent(), opts: pyOpts(o) })) as unknown as PageReply;
+  if (!r.ok) return { ok: false, reason: r.reason, skipped: r.skipped };
+  const finalUrl = normUrl(r.finalUrl) || r.finalUrl;
+  const x = normaliseExtracted(r.extracted);
+  const c = classify(finalUrl, x, profile.brand);
+  const evidence = detectEvidence(finalUrl, origin, x, c.pageType, c.audience, profile);
   return {
     ok: true,
     page: {
-      url, finalUrl: x.canonical && sameOrigin(x.canonical, origin) ? x.canonical : r.finalUrl, status: r.status,
+      url, finalUrl: x.canonical && sameOrigin(x.canonical, origin) ? x.canonical : finalUrl, status: r.status,
       pageType: c.pageType, audience: c.audience, classifyReason: c.reason, h1Count: x.h1Count, ldBlocks: x.jsonld.length, title: x.title, h1: x.h1, text: x.text,
       crumbs: x.crumbs, faq: x.faq, existingJsonld: combineJsonld(x.jsonld), evidence, segments: x.segments,
       links: x.links, detectedBrand: detectBrand(x)?.value,

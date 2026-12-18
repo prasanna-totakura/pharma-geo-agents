@@ -1,5 +1,5 @@
 // Library-driven recommendations and checks (docs/pharma-medical-schema-library.md). SAMPLE DATA only.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, beforeAll } from 'vitest';
 import { extract } from '@/lib/crawl/extract';
 import { detectEvidence } from '@/lib/crawl/evidence';
 import { generate, recommend } from '@/lib/schema/generator';
@@ -19,15 +19,16 @@ const BRAND_PAGE = `<html><head><title>CARDIVEX® (cardivastatin) | Sample brand
 <footer><a href="/pdf/pi.pdf">Prescribing Information</a> <a href="/pdf/mg.pdf">Medication Guide</a><p>© 2026 Sample Pharma Inc.</p></footer>
 </body></html>`;
 
-function ctxFor(html: string, path: string, pageType: PageType, profile = { brand: 'CARDIVEX' }): PageContext {
+async function ctxFor(html: string, path: string, pageType: PageType, profile = { brand: 'CARDIVEX' }): Promise<PageContext> {
   const url = `${ORIGIN}${path}`;
-  const x = extract(html, url);
+  const x = await extract(html, url);
   const evidence = detectEvidence(url, ORIGIN, x, pageType, 'Patient', profile);
   return { url, origin: ORIGIN, pageType, audience: 'Patient', title: x.title, h1: x.h1, text: x.text, crumbs: x.crumbs, faq: x.faq, evidence, profile };
 }
 
 describe('library as the recommendation source (SAMPLE DATA)', () => {
-  const ctx = ctxFor(BRAND_PAGE, '/cardivex', 'Branded medicine');
+  let ctx!: PageContext;
+  beforeAll(async () => { ctx = await ctxFor(BRAND_PAGE, '/cardivex', 'Branded medicine'); });
 
   it('detects the PI link, the company AE line (not the FDA line) and therapy evidence', () => {
     expect(ctx.evidence['DigitalDocument.name']?.value).toBe('Prescribing Information');
@@ -73,8 +74,8 @@ describe('library as the recommendation source (SAMPLE DATA)', () => {
     expect(t?.seriousAdverseOutcome?.['@type']).toBe('MedicalEntity');
   });
 
-  it('savings page: Service provided by the Organization, never Offer', () => {
-    const c = ctxFor('<html><head><title>Savings | CARDIVEX®</title></head><body><h1>CARDIVEX Co-pay Savings Program</h1><p>Eligible patients may pay as little as $0.</p></body></html>', '/savings', 'Savings / access');
+  it('savings page: Service provided by the Organization, never Offer', async () => {
+    const c = await ctxFor('<html><head><title>Savings | CARDIVEX®</title></head><body><h1>CARDIVEX Co-pay Savings Program</h1><p>Eligible patients may pay as little as $0.</p></body></html>', '/savings', 'Savings / access');
     expect(recommend(c).primary).toContain('Service');
     const graph = JSON.parse(generate(c).json)['@graph'] as Record<string, any>[];
     const sv = graph.find((n) => n['@type'] === 'Service');
@@ -82,14 +83,15 @@ describe('library as the recommendation source (SAMPLE DATA)', () => {
     expect(graph.some((n) => n['@type'] === 'Offer' || n['@type'] === 'Product')).toBe(false);
   });
 
-  it('does not recommend FAQPage without visible Q&A', () => {
-    const c = ctxFor('<html><head><title>About cholesterol</title></head><body><h1>Understanding high cholesterol</h1><p>Text.</p></body></html>', '/understanding', 'Disease education', { brand: '' });
+  it('does not recommend FAQPage without visible Q&A', async () => {
+    const c = await ctxFor('<html><head><title>About cholesterol</title></head><body><h1>Understanding high cholesterol</h1><p>Text.</p></body></html>', '/understanding', 'Disease education', { brand: '' });
     expect([...recommend(c).primary, ...recommend(c).supporting]).not.toContain('FAQPage');
   });
 });
 
 describe('library rules in the validator (SAMPLE DATA)', () => {
-  const ctx = ctxFor(BRAND_PAGE, '/cardivex', 'Branded medicine');
+  let ctx!: PageContext;
+  beforeAll(async () => { ctx = await ctxFor(BRAND_PAGE, '/cardivex', 'Branded medicine'); });
   const rules = (json: unknown, c: PageContext = ctx) => validate(JSON.stringify(json), { ctx: c }).findings.map((f) => `${f.rule}:${f.severity}`);
 
   it('R2 fair balance: indication without risk is critical and blocks', () => {
@@ -107,8 +109,8 @@ describe('library rules in the validator (SAMPLE DATA)', () => {
     expect(f?.fix?.op.kind).toBe('remove');
   });
 
-  it('R4 no Drug on an unbranded disease page', () => {
-    const c = ctxFor('<html><head><title>High cholesterol</title></head><body><h1>Understanding high cholesterol</h1><p>Text.</p></body></html>', '/understanding', 'Disease education', { brand: '' });
+  it('R4 no Drug on an unbranded disease page', async () => {
+    const c = await ctxFor('<html><head><title>High cholesterol</title></head><body><h1>Understanding high cholesterol</h1><p>Text.</p></body></html>', '/understanding', 'Disease education', { brand: '' });
     expect(rules({ '@context': 'https://schema.org', '@type': 'Drug', name: 'Cardivex' }, c)).toContain('unbranded-drug:critical');
   });
 
@@ -119,16 +121,16 @@ describe('library rules in the validator (SAMPLE DATA)', () => {
 });
 
 describe('content-driven recommendations (SAMPLE DATA)', () => {
-  it('recommends FAQPage and VideoObject on any page type that shows them', () => {
+  it('recommends FAQPage and VideoObject on any page type that shows them', async () => {
     const html = '<html><head><title>Living with high cholesterol | CARDIVEX®</title></head><body><h1>Living with high cholesterol</h1><iframe src="https://www.youtube.com/embed/x" title="Patient story"></iframe><h3>Is high cholesterol common?</h3><p>Yes, it is common.</p></body></html>';
-    const c = ctxFor(html, '/living', 'Disease education');
+    const c = await ctxFor(html, '/living', 'Disease education');
     const all = [...recommend(c).primary, ...recommend(c).supporting];
     expect(all).toContain('FAQPage');
     expect(all).toContain('VideoObject');
   });
-  it('never adds drug-linked types to an unbranded disease page', () => {
+  it('never adds drug-linked types to an unbranded disease page', async () => {
     const html = '<html><head><title>High cholesterol</title></head><body><h1>Understanding high cholesterol</h1><h2>Important Safety Information</h2><p>Statins may cause muscle problems.</p><footer><a href="/pi.pdf">Prescribing Information</a></footer></body></html>';
-    const c = ctxFor(html, '/understanding', 'Disease education', { brand: '' });
+    const c = await ctxFor(html, '/understanding', 'Disease education', { brand: '' });
     const all = [...recommend(c).primary, ...recommend(c).supporting];
     expect(all).not.toContain('MedicalTherapy');
     expect(all).not.toContain('DigitalDocument');
@@ -140,7 +142,8 @@ describe('ISI with sub-headings and a combined "Approved use and ISI" heading (S
   <h2>APPROVED USE AND IMPORTANT SAFETY INFORMATION</h2><h2>What is CARDIVEX?</h2><p>CARDIVEX is a prescription medicine used to treat primary biliary cholangitis (PBC).</p>
   <h2>Important Safety Information</h2><h4>What are the possible side effects of CARDIVEX?</h4><p>CARDIVEX can cause serious side effects, including bone fractures.</p>
   <footer><a href="/pdf/important-facts.pdf">Important Facts</a></footer></body></html>`;
-  const c = ctxFor(html, '/', 'Branded medicine');
+  let c!: PageContext;
+  beforeAll(async () => { c = await ctxFor(html, '/', 'Branded medicine'); });
   it('reads the section through its sub-heading and finds the label document', () => {
     expect(c.evidence['Drug.warning']?.value).toMatch(/serious side effects/);
     expect(c.evidence['ApprovedIndication.name']?.value).toMatch(/used to treat primary biliary cholangitis/);
@@ -149,9 +152,9 @@ describe('ISI with sub-headings and a combined "Approved use and ISI" heading (S
   });
 });
 describe('condition from the approved-use sentence (SAMPLE DATA)', () => {
-  it('names the condition, not the indication wording', () => {
+  it('names the condition, not the indication wording', async () => {
     const html = `<html><head><title>CARDIVEX® (cardivastatin) | Sample</title></head><body><h1>CARDIVEX® (cardivastatin)</h1><h2>What is CARDIVEX?</h2><p>CARDIVEX is a prescription medicine used to treat primary biliary cholangitis (PBC).</p></body></html>`;
-    const c = ctxFor(html, '/', 'Branded medicine');
+    const c = await ctxFor(html, '/', 'Branded medicine');
     expect(c.evidence['MedicalCondition.name']?.value).toBe('Primary biliary cholangitis');
   });
 });

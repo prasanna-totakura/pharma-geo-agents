@@ -20,7 +20,7 @@ export async function POST(req: Request) {
   catch (e) { return NextResponse.json({ error: e instanceof BlockedUrlError ? e.reason : 'Invalid URL.' }, { status: 400 }); }
   const robots = await loadRobots(u.origin);
   if (robots.unreachable) return NextResponse.json({ error: `Could not reach ${u.hostname}: ${robots.unreachable}` }, { status: 422 });
-  if (!robots.isAllowed(u.toString())) return NextResponse.json({ error: `Not crawled: ${robots.note.includes('stopped') ? robots.note : 'robots.txt disallows this page for our crawler.'}` }, { status: 422 });
+  if (!(await robots.isAllowed(u.toString()))) return NextResponse.json({ error: `Not crawled: ${robots.note.includes('stopped') ? robots.note : 'robots.txt disallows this page for our crawler.'}` }, { status: 422 });
   const profile = { brand: b.data.brand?.trim() || undefined, molecule: b.data.molecule?.trim() || undefined, organisation: b.data.organisation?.trim() || undefined };
   const r = await crawlPage(u.toString(), u.origin, profile);
   if (!r.ok) return NextResponse.json({ error: `Could not analyse ${u.hostname}${u.pathname === '/' ? '' : u.pathname}: ${r.reason}` }, { status: 422 });

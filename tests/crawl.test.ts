@@ -33,8 +33,8 @@ describe('crawl against the local fixture site (SAMPLE DATA)', () => {
 
   it('robots.txt is respected and lists the sitemap', async () => {
     const r = await loadRobots(site.origin, o);
-    expect(r.isAllowed(`${site.origin}/safety`)).toBe(true);
-    expect(r.isAllowed(`${site.origin}/private/secret`)).toBe(false);
+    expect(await r.isAllowed(`${site.origin}/safety`)).toBe(true);
+    expect(await r.isAllowed(`${site.origin}/private/secret`)).toBe(false);
     expect(r.sitemaps[0]).toBe(`${site.origin}/sitemap.xml`);
   });
 
@@ -86,10 +86,11 @@ describe('crawl against the local fixture site (SAMPLE DATA)', () => {
   });
 });
 
-describe('direct connections (no proxy, as on a laptop): DNS answers are checked at connect time', () => {
-  it('a host name that resolves to loopback is refused', async () => {
-    const { guardedLookup } = await import('@/lib/crawl/fetch');
-    const err = await new Promise<NodeJS.ErrnoException | null>((res) => guardedLookup('localhost', {}, (e) => res(e)));
-    expect(err?.code).toBe('EBLOCKED');
-  });
+describe('Python crawler unit tests (crawler/tests)', () => {
+  it('guard, connect-time DNS check, failure reasons, extraction and sitemap parsing pass', async () => {
+    const { spawnSync } = await import('node:child_process');
+    const { pythonPath } = await import('@/lib/crawl/python');
+    const r = spawnSync(pythonPath(), ['-m', 'unittest', 'discover', '-s', 'crawler/tests', '-t', '.'], { encoding: 'utf8', env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' } });
+    expect(r.status, r.stderr).toBe(0);
+  }, 60_000);
 });

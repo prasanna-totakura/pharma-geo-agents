@@ -89,7 +89,7 @@ export async function runBatch(auditId: string, o: RunOpts = {}): Promise<BatchR
       processed++;
       if (!sameSite(next.url, a.origin)) { await mark('skipped', 'Outside the domains in scope'); continue; }
       if (robots.unreachable) { await mark('error', `Site not reachable: ${robots.unreachable}`); continue; }
-      if (!robots.isAllowed(next.url)) { await mark('skipped', 'Disallowed by robots.txt'); continue; }
+      if (!(await robots.isAllowed(next.url))) { await mark('skipped', 'Disallowed by robots.txt'); continue; }
       const r = await crawlPage(next.url, a.origin, profile, fo);
       if (!r.ok) {
         await mark(r.skipped ? 'skipped' : 'error', r.reason); await logEvent(auditId, `Skipped ${next.url}: ${r.reason}`, 'warn');

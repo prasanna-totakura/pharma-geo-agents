@@ -1,6 +1,6 @@
 // One command for a local demo:  npm run demo   (add  -- --dev  to use the dev server instead)
 // 1. creates .env.local from .env.example if missing (with a random APP_PASSWORD, printed below)
-// 2. sets up the embedded database in ./.data and loads the SAMPLE audit (fictional "Cardivex" site)
+// 2. sets up the Python crawler (.venv, first run only) and the embedded database in ./.data and loads the SAMPLE audit (fictional "Cardivex" site)
 // 3. builds the app if needed and starts it on http://localhost:3000
 // Works the same on Windows, macOS and Linux. Nothing here talks to a cloud service.
 import { spawn } from 'node:child_process';
@@ -31,6 +31,15 @@ for (const [k, v] of Object.entries(env)) if (v && process.env[k] === undefined)
 // The embedded database allows one process at a time: refuse if something already serves the port.
 const busy = await new Promise<boolean>((res) => { const s = net.connect({ port, host: '127.0.0.1' }, () => { s.end(); res(true); }); s.on('error', () => res(false)); });
 if (busy) { console.error(`Port ${port} is in use. Stop the running app first (Ctrl+C in its terminal), then run npm run demo again.`); process.exit(1); }
+
+// Python crawler: .venv with crawler/requirements.txt (first run only; re-run with npm run setup:crawler).
+const venvPy = path.join(root, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
+if (!existsSync(venvPy) || process.argv.includes('--setup')) {
+  await new Promise<void>((res, rej) => {
+    const p = spawn(process.execPath, ['scripts/setup-crawler.mjs'], { stdio: 'inherit', env: process.env });
+    p.on('exit', (c) => (c === 0 ? res() : rej(new Error('Setting up the Python crawler failed (see above).'))));
+  });
+}
 
 // 2. Database + sample data (seed replaces an earlier SAMPLE audit; your own audits are kept).
 console.log(process.env.DATABASE_URL ? 'Using DATABASE_URL from .env.local.' : 'Setting up the local database in ./.data …');

@@ -29,7 +29,7 @@ const db = await getDb();
 let n = 0;
 for (const p of ['/', '/safety', '/faq', '/savings', '/hcp/dosing', '/private/secret', '/login']) {
   const url = `${site.origin}${p}`;
-  if (!robots.isAllowed(url)) { await db.insert(schema.auditUrls).values({ auditId: audit.id, url, position: n++, state: 'skipped', reason: 'Disallowed by robots.txt' }); continue; }
+  if (!(await robots.isAllowed(url))) { await db.insert(schema.auditUrls).values({ auditId: audit.id, url, position: n++, state: 'skipped', reason: 'Disallowed by robots.txt' }); continue; }
   const r = await crawlPage(url, site.origin, profile, o);
   if (!r.ok) { await db.insert(schema.auditUrls).values({ auditId: audit.id, url, position: n++, state: 'skipped', reason: r.reason }); continue; }
   // Present the sample under a fictional public origin, not the loopback address.
