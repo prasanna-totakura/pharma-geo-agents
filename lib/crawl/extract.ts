@@ -19,7 +19,7 @@ export type Extracted = {
 };
 
 /** Anchor text naming a label document (whole label, not a sentence). */
-export const DOC_RE = /^(?:(?:full |u\.s\. |us )?prescribing information|medication guide|patient information(?: leaflet)?|instructions for use|summary of product characteristics|smpc|patient package insert|package leaflet)(?: (?:and|&) (?:medication guide|patient information|instructions for use))?$/i;
+export const DOC_RE = /^(?:(?:full |u\.s\. |us )?prescribing information|medication guide|patient information(?: leaflet)?|instructions for use|summary of product characteristics|smpc|patient package insert|package leaflet|important facts(?: about [\w®™ -]+)?|brief summary(?: of (?:prescribing|important) information)?)(?: (?:and|&) (?:medication guide|patient information|instructions for use))?$/i;
 const clean = (s: string) => s.replace(/\s+/g, ' ').trim();
 
 /** Short, stable-enough CSS path: nearest #id ancestor, then tag:nth-of-type steps. */

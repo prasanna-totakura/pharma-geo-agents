@@ -7,8 +7,8 @@ import type { Segment } from './extract';
 export type SectionKind = 'warning' | 'indication' | 'contraindication' | 'dosage';
 
 const HEAD: Record<SectionKind, RegExp> = {
-  warning: /^(?:warnings?(?: and precautions)?|boxed warning|important safety information|what is the most important information i should know about [\w®™ -]+\??)$/i,
-  indication: /^(?:indications?(?: and usage)?|approved uses?|what is [\w®™ -]+ used for\??|uses)$/i,
+  warning: /^(?:warnings?(?: and precautions)?|boxed warning|(?:(?:approved uses?|indications?(?: and usage)?) and )?important safety information(?: and (?:approved uses?|indications?))?|(?:what are the )?(?:possible|serious|common|most common) side effects(?: of [\w®™ -]+)?\??|what is the most important information i should know about [\w®™ -]+\??)$/i,
+  indication: /^(?:indications?(?: and usage)?|approved uses?|what is [\w®™ -]+ used for\??|what is [\w®™-]+(?: \([\w -]+\))?\??|uses)$/i,
   contraindication: /^contraindications?$/i,
   dosage: /^(?:dosage(?: and administration)?|dosing(?: and administration)?|recommended dos(?:e|age|ing)|how (?:should i|do i|to) take [\w®™ -]+\??)$/i,
 };
@@ -25,7 +25,9 @@ const kindOf = (t: string): SectionKind | null => {
   if (l.length > 90) return null;
   return (Object.keys(HEAD) as SectionKind[]).find((k) => HEAD[k].test(l)) ?? null;
 };
-const isHeading = (s: Segment) => /^h[1-4]$/.test(s.tag) || s.tag === 'dt';
+const isHeading = (s: Segment) => /^h[1-6]$/.test(s.tag) || s.tag === 'dt';
+/** Heading level (dt counts as a level-5 label). A section runs until a heading of the same or a higher level. */
+const level = (s: Segment) => (s.tag === 'dt' ? 5 : Number(s.tag.slice(1)) || 9);
 
 export type Section = { kind: SectionKind; heading: string; selector: string; content: Segment[] };
 
@@ -37,7 +39,8 @@ export function findSections(segs: Segment[]): Section[] {
       const kind = kindOf(s.text);
       if (!kind) return;
       const content: Segment[] = [];
-      for (const n of segs.slice(i + 1)) { if (isHeading(n) || /footer/.test(n.selector) || content.length >= 8) break; content.push(n); }
+      // Sub-headings (e.g. "What are the possible side effects?" under "Important Safety Information") stay in the section.
+      for (const n of segs.slice(i + 1)) { if ((isHeading(n) && level(n) <= level(s)) || /footer/.test(n.selector) || content.length >= 16) break; if (!isHeading(n)) content.push(n); }
       out.push({ kind, heading: label(s.text), selector: s.selector, content });
       return;
     }

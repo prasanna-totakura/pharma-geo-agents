@@ -134,3 +134,24 @@ describe('content-driven recommendations (SAMPLE DATA)', () => {
     expect(all).not.toContain('DigitalDocument');
   });
 });
+
+describe('ISI with sub-headings and a combined "Approved use and ISI" heading (SAMPLE DATA)', () => {
+  const html = `<html><head><title>CARDIVEX® (cardivastatin) | Sample</title></head><body><h1>CARDIVEX® (cardivastatin)</h1>
+  <h2>APPROVED USE AND IMPORTANT SAFETY INFORMATION</h2><h2>What is CARDIVEX?</h2><p>CARDIVEX is a prescription medicine used to treat primary biliary cholangitis (PBC).</p>
+  <h2>Important Safety Information</h2><h4>What are the possible side effects of CARDIVEX?</h4><p>CARDIVEX can cause serious side effects, including bone fractures.</p>
+  <footer><a href="/pdf/important-facts.pdf">Important Facts</a></footer></body></html>`;
+  const c = ctxFor(html, '/', 'Branded medicine');
+  it('reads the section through its sub-heading and finds the label document', () => {
+    expect(c.evidence['Drug.warning']?.value).toMatch(/serious side effects/);
+    expect(c.evidence['ApprovedIndication.name']?.value).toMatch(/used to treat primary biliary cholangitis/);
+    expect(c.evidence['DigitalDocument.name']?.value).toBe('Important Facts');
+    expect(typeStates(c, '').find((s) => s.type === 'MedicalTherapy')?.state).toBe('Missing · needs MLR approval');
+  });
+});
+describe('condition from the approved-use sentence (SAMPLE DATA)', () => {
+  it('names the condition, not the indication wording', () => {
+    const html = `<html><head><title>CARDIVEX® (cardivastatin) | Sample</title></head><body><h1>CARDIVEX® (cardivastatin)</h1><h2>What is CARDIVEX?</h2><p>CARDIVEX is a prescription medicine used to treat primary biliary cholangitis (PBC).</p></body></html>`;
+    const c = ctxFor(html, '/', 'Branded medicine');
+    expect(c.evidence['MedicalCondition.name']?.value).toBe('Primary biliary cholangitis');
+  });
+});

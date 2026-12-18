@@ -135,6 +135,11 @@ export function detectEvidence(url: string, origin: string, x: Extracted, pageTy
       const pool = pageType === 'Branded medicine' ? segs.filter((s) => s.tag === 'title' || s.tag === 'h1') : segs.filter((s) => /^(h[1-3]|title)$/.test(s.tag));
       const d = find(pool, new RegExp(`${CONDITION_RE.source}|${DISEASE_RE.source}`, 'i'));
       if (d) det('MedicalCondition.name', tidyCondition(d.m[0]), d.s.selector);
+      // Product page whose title/H1 names no condition: the condition named in the visible approved-use sentence.
+      // Only the condition's name is taken (not the indication wording, which stays gated).
+      const ind = ev['ApprovedIndication.name'];
+      const cm = !ev['MedicalCondition.name'] && pageType === 'Branded medicine' && ind ? ind.value.match(CONDITION_RE) : null;
+      if (cm) det('MedicalCondition.name', tidyCondition(cm[0].replace(/\s*\((?:[A-Z]{2,6})\)$/, '')), ind!.selector, `Named in the section "${ind!.section}"`);
     }
   }
   if (pageType === 'Clinical study') {
