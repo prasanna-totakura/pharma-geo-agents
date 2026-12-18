@@ -146,8 +146,11 @@ export function GeneratorClient() {
   const marks = useMemo(() => {
     if (!d) return [] as string[];
     const base = live ? lineDiff(live, json) : json.split('\n').map((l) => ['a', l] as ['a', string]);
-    return base.filter(([k]) => k !== 'r').map(([k]) => (k === 'a' ? 'new' : ''));
-  }, [d, live, json]);
+    const lines = json.split('\n');
+    const vals = Object.values(edits).filter((v) => v.trim().length > 2).map((v) => JSON.stringify(v).slice(1, -1));
+    const mine = rawEdit != null ? lineDiff(d.generated.json, rawEdit).filter(([k]) => k !== 'r').map(([k]) => k === 'a') : [];
+    return base.filter(([k]) => k !== 'r').map(([k], i) => (mine[i] || vals.some((v) => lines[i]?.includes(v)) ? 'usr' : k === 'a' ? 'new' : ''));
+  }, [d, live, json, edits, rawEdit]);
   const lastV = versions[0];
   const unsaved = !lastV || lastV.jsonld !== json;
   const stepNo = !pageId ? 1 : !focus ? 2 : editing ? 3 : 4;
@@ -216,8 +219,11 @@ export function GeneratorClient() {
               <div className={`edbar ${editing ? 'on' : ''}`}>{editing ? <><span className="pill medium">Editing</span><span className="small muted grow">Gated medical values stay locked until MLR approval is recorded.</span><button type="button" className="btn sm" onClick={() => { setDraft({}); setEditing(false); }}>Discard</button><button type="button" className="btn sm pri" onClick={saveEdits}>Save changes</button></>
                 : <><span className="small muted grow">Values are read-only until you choose Edit values.</span><button type="button" className="btn sm" onClick={() => setEditing(true)}>Edit values</button></>}</div>}
             {rows.length === 0 && <p className="small muted">{focus === 'BreadcrumbList' ? (d.generated.breadcrumbNote ?? 'Built from the breadcrumb trail visible on the page.') : focus ? `${focus} is not in the draft yet. Tick it in the table above to include it.` : 'Choose a schema type to see its properties and values.'}</p>}
-            {rows.map((r) => <FieldLine key={`${r.type}.${r.prop}`} r={r} editing={editing && rawEdit == null} edited={`${r.type}.${r.prop}` in edits} value={draft[`${r.type}.${r.prop}`] ?? edits[`${r.type}.${r.prop}`] ?? r.value}
-              onChange={(v) => setDraft((x) => ({ ...x, [`${r.type}.${r.prop}`]: v }))} onRestore={() => restore(`${r.type}.${r.prop}`)} onApprove={() => approve(`${r.type}.${r.prop}`)} />)}
+            {([['Required', (r: FieldRow) => requiredFor(r.type).includes(r.prop) && r.kind !== 'gated'], ['Optional', (r: FieldRow) => !requiredFor(r.type).includes(r.prop) && r.kind !== 'gated' && r.state !== 'Approval required'], ['Approval required', (r: FieldRow) => r.kind === 'gated' || r.state === 'Approval required']] as const).map(([label, pred]) => {
+              const rs = rows.filter(pred); if (!rs.length) return null;
+              return <Fragment key={label}><div className="fgh">{label} <span>{rs.length}</span></div>{rs.map((r) => <FieldLine key={`${r.type}.${r.prop}`} r={r} editing={editing && rawEdit == null} edited={`${r.type}.${r.prop}` in edits} value={draft[`${r.type}.${r.prop}`] ?? edits[`${r.type}.${r.prop}`] ?? r.value}
+              onChange={(v) => setDraft((x) => ({ ...x, [`${r.type}.${r.prop}`]: v }))} onRestore={() => restore(`${r.type}.${r.prop}`)} onApprove={() => approve(`${r.type}.${r.prop}`)} />)}</Fragment>;
+            })}
             <label className="ctxsw"><input type="checkbox" checked={connect} onChange={(e) => { setConnect(e.target.checked); run({ types, edits, connect: e.target.checked }); }} /><span><b>Connect to site entities</b><br /><span className="small muted">Keeps the page, website and organisation nodes so every @id reference resolves and this entity links to the rest of the domain.</span></span></label>
             <div className="row" style={{ margin: '10px 0' }}>
               <button className="btn" disabled={!d.llmEnabled || !!busy} onClick={() => run({ types, edits, ai: true, connect })}><Icon name="wand" />Suggest missing values with AI</button>
@@ -242,7 +248,7 @@ export function GeneratorClient() {
                 <button className="btn sm" onClick={() => setRawEdit(rawEdit == null ? json : null)}>{rawEdit == null ? 'Edit JSON-LD' : 'Cancel editing'}</button>
                 <button className="btn sm" onClick={() => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([json], { type: 'application/ld+json' })); a.download = 'schema.jsonld'; a.click(); }}><Icon name="dl" />Download</button>
               </div></div>
-            <div className="chgkey"><span><i className="k-new" />Not in the live markup</span></div>
+            <div className="chgkey"><span><i className="k-new" />Not in the live markup</span><span><i className="k-usr" />Edited by you</span></div>
             {rawEdit != null ? <textarea className="i code" style={{ minHeight: 380, width: '100%', fontFamily: 'var(--mono)', fontSize: 12.5 }} value={rawEdit} onChange={(e) => setRawEdit(e.target.value)} aria-label="Edit JSON-LD" />
               : <pre className="code" id="out" style={{ padding: '10px 0', maxHeight: 520, overflow: 'auto' }}>{json.split('\n').map((l, i) => <div key={i} className={`ln ${marks[i] ?? ''}`}><i>{i + 1}</i><span>{l}</span></div>)}</pre>}
 
@@ -267,6 +273,7 @@ export function GeneratorClient() {
         <div className="stepbar">
           <span className="where">Step {stepNo} of 4 · {['Select page', 'Choose schema type', 'Review and edit values', 'Generate and validate'][stepNo - 1]}</span>
           <span className="ctx">{page && <span className="cchip"><b>Project</b> {page.auditName}</span>}<span className="cchip"><b>Page</b> {pathOf(d.page.url)}</span><span className="cchip"><b>Type</b> {d.page.pageType}</span></span>
+          {d.page.auditId && <Link className="btn" href={`/audits/${d.page.auditId}`}>Previous: project</Link>}
           <button className="btn pri" onClick={openValidator}><Icon name="shield" />Validate schema</button>
         </div>
       )}
@@ -307,6 +314,7 @@ function TypePicker({ states, value, onPick }: { states: TypeState[]; value: str
   useEffect(() => { const h = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); }; document.addEventListener('mousedown', h); return () => document.removeEventListener('mousedown', h); }, []);
   const m = (t: string) => !qq || t.toLowerCase().includes(qq.toLowerCase());
   const rec = states.filter((s) => s.role !== 'present' && m(s.type));
+  const cur = states.filter((s) => s.role === 'present' && !['Question', 'Answer', 'ListItem'].includes(s.type) && m(s.type));
   const seen = new Set(states.map((s) => s.type));
   const repo = REPO_GROUPS.flatMap((g) => g[3].filter((t) => !seen.has(t) && m(t)).map((t) => [t, g[1]] as const));
   const repoSet = new Set(REPO_GROUPS.flatMap((g) => g[3]));
@@ -325,12 +333,15 @@ function TypePicker({ states, value, onPick }: { states: TypeState[]; value: str
           {rec.length > 0 && <div className="cb-grp star">Recommended for this page<span>{rec.length}</span></div>}
           {rec.map((s) => <div key={s.type} className={`cb-opt ${value === s.type ? 'sel' : ''}`} onClick={() => pick(s.type)} role="option" aria-selected={value === s.type}>
             <span className="ck">✓</span><b>{s.type}</b><span className="tags"><span className={`tag ${TAG[s.state]}`}>{s.state}</span></span><span className="why">{s.why}</span></div>)}
+          {cur.length > 0 && <div className="cb-grp">Also in the current markup<span>{cur.length}</span></div>}
+          {cur.map((s) => <div key={s.type} className={`cb-opt ${value === s.type ? 'sel' : ''}`} onClick={() => pick(s.type)} role="option" aria-selected={value === s.type}>
+            <span className="ck">✓</span><b>{s.type}</b><span className="tags"><span className={`tag ${TAG[s.state]}`}>{s.state}</span></span><span className="d">{s.current}</span></div>)}
           {repo.length > 0 && <div className="cb-grp">Pharma Schema Repository<span>{repo.length}</span></div>}
           {repo.map(([t, g]) => <div key={t} className={`cb-opt ${value === t ? 'sel' : ''}`} onClick={() => pick(t)} role="option" aria-selected={value === t}>
             <span className="ck">✓</span><b>{t}</b><span className="tags"><span className="tag cat">{g}</span>{APPROVAL_TYPES.has(t) && <span className="tag fix">Approval</span>}</span>{GUIDANCE[t] && <span className="d">{GUIDANCE[t]}</span>}</div>)}
-          {other.length > 0 && <div className="cb-grp">Other Schema.org types<span>{other.length}</span></div>}
+          {other.length > 0 && <div className="cb-grp">Other Schema.org types · no repository guidance<span>{other.length}</span></div>}
           {other.map((t) => <div key={t} className="cb-opt" onClick={() => pick(t)} role="option" aria-selected={false}><span className="ck">✓</span><b>{t}</b><span className="tags"><span className="tag no">Not in repository</span></span></div>)}
-          {!rec.length && !repo.length && !other.length && <div className="cb-none">No matching types{qq.length < 2 ? '' : ` for “${qq}”`}.</div>}
+          {!rec.length && !cur.length && !repo.length && !other.length && <div className="cb-none">No matching types{qq.length < 2 ? '' : ` for “${qq}”`}.</div>}
         </div>
         <div className="cb-foot"><span>Type 2+ letters to search all Schema.org types</span></div>
       </div>
