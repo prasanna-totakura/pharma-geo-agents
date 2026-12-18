@@ -37,7 +37,7 @@ describe('schema health (audit skill)', () => {
   });
 
   it('Organization and WebSite are counted once for the domain, using the best result', () => {
-    const ctx = base({ pageType: 'Corporate homepage', url: `${O}/` });
+    const ctx = base({ pageType: 'Corporate homepage', url: `${O}/`, faq: [] });
     const good = JSON.stringify({ '@context': 'https://schema.org', '@graph': [{ '@type': 'Organization', '@id': `${O}/#organization`, name: 'Velora Pharma Inc.', url: `${O}/` }, { '@type': 'WebSite', name: 'Cardivex', url: `${O}/` }] });
     const p1 = { id: 'a', health: healthOf(ctx, good) };
     const p2 = { id: 'b', health: healthOf(ctx, '') };

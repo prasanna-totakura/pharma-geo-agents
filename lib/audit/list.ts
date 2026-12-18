@@ -9,6 +9,8 @@ export type AuditRow = {
   id: string; name: string; startUrl: string; host: string; mode: string; pageLimit: number; market: string; domains: string[];
   createdAt: string; updatedAt: string; status: string; statusLabel: string; pages: number;
   critical: number; high: number; undecided: number; mlr: number; health: number | null;
+  /** Pages whose HTML has any JSON-LD; 0 means a 0% health is "no structured data", not a calculation fault. */
+  markupPages: number; healthCorrect: number; healthExpected: number;
 };
 
 const hostOf = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u; } };
@@ -16,7 +18,7 @@ const hostOf = (u: string) => { try { return new URL(u).hostname.replace(/^www\.
 export async function listAudits(limit = 200): Promise<AuditRow[]> {
   const db = await getDb();
   const audits = await db.select().from(schema.audits).orderBy(desc(schema.audits.updatedAt)).limit(limit);
-  const pages = await db.select({ id: schema.pages.id, auditId: schema.pages.auditId, health: schema.pages.health }).from(schema.pages);
+  const pages = await db.select({ id: schema.pages.id, auditId: schema.pages.auditId, health: schema.pages.health, hasMarkup: sql<boolean>`length(trim(${schema.pages.existingJsonld})) > 0` }).from(schema.pages);
   const fc = await db.select({ auditId: schema.findings.auditId, severity: schema.findings.severity, layer: schema.findings.layer, n: sql<number>`count(*)::int` })
     .from(schema.findings).where(sql`${schema.findings.state} = 'open'`).groupBy(schema.findings.auditId, schema.findings.severity, schema.findings.layer);
   return audits.map((a) => {
@@ -33,6 +35,7 @@ export async function listAudits(limit = 200): Promise<AuditRow[]> {
       createdAt: new Date(a.createdAt).toISOString(), updatedAt: new Date(a.updatedAt).toISOString(), status: st, statusLabel: STATUS_LABEL[st], pages: ps.length,
       critical: cnt((x) => x.severity === 'critical'), high: cnt((x) => x.severity === 'high'), undecided: cnt(() => true), mlr: cnt((x) => x.layer === 'pharma'),
       health: sh && sh.expected ? sh.pct : null,
+      markupPages: ps.filter((p) => p.hasMarkup).length, healthCorrect: sh?.correct ?? 0, healthExpected: sh?.expected ?? 0,
     };
   });
 }

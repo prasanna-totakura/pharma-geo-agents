@@ -49,7 +49,7 @@ export default function Audits() {
               <div className="pname"><b><Link href={`/audits/${a.id}`}>{a.name}</Link></b><small>{a.id.slice(0, 8)} · {a.market}</small></div>
               <div className="pdom"><span className="mono">{a.host}</span><small>{scope(a)}</small></div>
               <div className="pst2"><span className={`pill ${STATUS_PILL[a.status] ?? 'n'}`}>{a.statusLabel}</span>
-                <small>{a.status === 'complete' || a.status === 'review' ? <>Health <b>{a.health == null ? '–' : `${a.health}%`}</b> · {a.critical} critical</> : a.status === 'failed' ? 'No pages analysed' : `${a.pages} page(s) analysed`}</small></div>
+                <small>{a.status === 'complete' || a.status === 'review' ? <>Health <b>{a.health == null ? '–' : `${a.health}%`}</b>{a.health === 0 && a.markupPages === 0 ? ' (no structured data found)' : ''} · {a.undecided ? `${a.undecided} open finding${a.undecided === 1 ? '' : 's'}: ${a.critical} critical, ${a.high} high` : 'no open findings'}{a.mlr ? ` · ${a.mlr} MLR` : ''}</> : a.status === 'failed' ? 'No pages analysed' : `${a.pages} page(s) analysed`}</small></div>
               <div className="pupd"><small>Updated {fmt(a.updatedAt)}</small></div>
               <Link className="btn sm" href={`/audits/${a.id}`}>{a.status === 'review' ? 'Review' : a.status === 'queued' ? 'Continue setup' : a.status === 'paused' ? 'Resume' : 'Open'}</Link>
             </li>))}</ul>)}

@@ -19,6 +19,10 @@ export type GenerateResult = {
 const ALWAYS = new Set(['Organization', 'WebSite', 'BreadcrumbList', 'FAQPage']);
 const S = (v: string) => `https://schema.org/${v.replace(/^https?:\/\/schema\.org\//, '')}`;
 
+/** Types recommended on any page that shows their content (visible Q&A, video, reviewer, label links, ISI, AE line). */
+const CONTENT_TYPES = ['MedicalTherapy', 'FAQPage', 'VideoObject', 'DigitalDocument', 'Person', 'ContactPoint', 'BreadcrumbList'];
+const DRUG_LINKED = new Set(['MedicalTherapy', 'DigitalDocument']);
+
 /** Recommended types for the page: primary always; supporting only when evidenced. */
 export function recommend(ctx: PageContext): { primary: string[]; supporting: string[] } {
   const rec = RECOMMEND[(ctx.pageType as PageType)] ?? RECOMMEND.Other;
@@ -26,6 +30,15 @@ export function recommend(ctx: PageContext): { primary: string[]; supporting: st
   const has = (t: string) => (t === 'FAQPage' ? ctx.faq.length > 0 : Object.keys(ctx.evidence).some((k) => k.startsWith(`${t}.`)) || (t === 'BreadcrumbList' && ctx.crumbs.length > 0) || (t === 'Organization' && !!ctx.profile.organisation));
   const primary = rec.primary.filter((t) => t !== 'FAQPage' || ctx.faq.length > 0 || ctx.pageType === 'FAQ');
   const supporting = rec.supporting.filter(has);
+  // Content first (as in the prototype's per-page recommendations): any type the page visibly supports is
+  // recommended, whatever its page type. Drug-related types are never added to an unbranded disease page (R4).
+  const unbranded = ctx.pageType === 'Disease education' && !ctx.profile.brand && !ctx.evidence['Drug.name'];
+  for (const t of CONTENT_TYPES) {
+    if (primary.includes(t) || supporting.includes(t) || !has(t)) continue;
+    if (unbranded && DRUG_LINKED.has(t)) continue;
+    if (t === 'Person' && !ctx.evidence['Person.name']) continue;
+    supporting.push(t);
+  }
   // Homepage: the site-wide WebSite entity belongs here (counted once for the domain).
   let home = false; try { home = new URL(ctx.url).pathname.replace(/\/$/, '') === ''; } catch { /* no URL in context */ }
   if (home && !primary.includes('WebSite') && !supporting.includes('WebSite')) supporting.push('WebSite');

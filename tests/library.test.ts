@@ -117,3 +117,20 @@ describe('library rules in the validator (SAMPLE DATA)', () => {
     expect(rules({ '@context': 'https://schema.org', '@type': 'Organization', name: 'Sample Pharma Inc.', url: `${ORIGIN}/`, contactPoint: { '@type': 'ContactPoint', contactType: 'adverse event reporting', telephone: '1-800-555-0100' } })).not.toContain('ae-contact:medium');
   });
 });
+
+describe('content-driven recommendations (SAMPLE DATA)', () => {
+  it('recommends FAQPage and VideoObject on any page type that shows them', () => {
+    const html = '<html><head><title>Living with high cholesterol | CARDIVEX®</title></head><body><h1>Living with high cholesterol</h1><iframe src="https://www.youtube.com/embed/x" title="Patient story"></iframe><h3>Is high cholesterol common?</h3><p>Yes, it is common.</p></body></html>';
+    const c = ctxFor(html, '/living', 'Disease education');
+    const all = [...recommend(c).primary, ...recommend(c).supporting];
+    expect(all).toContain('FAQPage');
+    expect(all).toContain('VideoObject');
+  });
+  it('never adds drug-linked types to an unbranded disease page', () => {
+    const html = '<html><head><title>High cholesterol</title></head><body><h1>Understanding high cholesterol</h1><h2>Important Safety Information</h2><p>Statins may cause muscle problems.</p><footer><a href="/pi.pdf">Prescribing Information</a></footer></body></html>';
+    const c = ctxFor(html, '/understanding', 'Disease education', { brand: '' });
+    const all = [...recommend(c).primary, ...recommend(c).supporting];
+    expect(all).not.toContain('MedicalTherapy');
+    expect(all).not.toContain('DigitalDocument');
+  });
+});

@@ -220,9 +220,9 @@ export default function AuditClient({ id }: { id: string }) {
       {!failed && a.status !== 'queued' && (
         <div className="kpis">
           <div className="kpi hero"><b data-testid="kpi-health">{m.health == null ? '–' : `${m.health}%`}</b><span className="kl">Schema health score</span>
-            <span className="ksub">{m.health == null ? 'Not measured: no pages analysed' : `${m.healthCorrect} of ${m.healthExpected} expected properties correct`}</span>
+            <span className="ksub">{m.health == null ? 'Not measured: no pages analysed' : `${m.healthCorrect} of ${m.healthExpected} expected properties correct${m.health === 0 && !s.pages.some((p: any) => p.ldBlocks > 0) ? ' · no structured data found on the analysed pages' : ''}`}</span>
             {m.health != null && <HowCalculated site={s.site} pages={s.pages.map((p: any) => ({ id: p.id, path: p.path, pageType: p.pageType, health: p.health }))} />}</div>
-          <div className={`kpi ${m.bySeverity.critical ? 'bad' : ''}`}><b>{m.bySeverity.critical}</b><span className="kl">Critical issues</span><span className="ksub">{m.bySeverity.high} high · {m.blocked} blocked page(s)</span></div>
+          <div className={`kpi ${m.bySeverity.critical ? 'bad' : ''}`}><b>{m.bySeverity.critical}</b><span className="kl">Critical issues</span><span className="ksub">{m.bySeverity.high} high · {m.bySeverity.medium} medium · {m.blocked} blocked page(s)</span></div>
           <div className="kpi"><b>{m.keyTypeCoverage == null ? '–' : `${m.keyTypeCoverage}%`}</b><span className="kl">Coverage of key schema types</span><span className="ksub">Recommended primary types present</span></div>
           <div className="kpi"><b>{s.pages.length ? m.opportunities : '–'}</b><span className="kl">Schema opportunities</span><span className="ksub">Missing recommended types</span></div>
           <div className="kpi"><b>{s.pages.length}</b><span className="kl">Pages validated</span><span className="ksub">{excluded} excluded · GEO {m.geo == null ? '–' : `${m.geo}%`}</span></div>
