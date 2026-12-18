@@ -2,8 +2,10 @@
 import robotsParser from 'robots-parser';
 import { safeFetch, type FetchOptions } from './fetch';
 import { config } from '../config';
+import { explainError } from './explain';
 
-export type Robots = { isAllowed: (url: string) => boolean; sitemaps: string[]; note: string };
+/** `unreachable`: the site itself could not be reached (not a robots.txt rule); the plain-language reason. */
+export type Robots = { isAllowed: (url: string) => boolean; sitemaps: string[]; note: string; unreachable?: string };
 
 export async function loadRobots(origin: string, o: FetchOptions = {}): Promise<Robots> {
   const url = `${origin}/robots.txt`;
@@ -15,6 +17,7 @@ export async function loadRobots(origin: string, o: FetchOptions = {}): Promise<
     const p = robotsParser(url, r.body);
     return { isAllowed: (u) => p.isAllowed(u, ua) !== false, sitemaps: p.getSitemaps(), note: 'robots.txt respected.' };
   } catch (e) {
-    return { isAllowed: () => false, sitemaps: [], note: `robots.txt could not be read (${(e as Error).message}); crawling stopped to be safe.` };
+    const why = explainError(e);
+    return { isAllowed: () => false, sitemaps: [], unreachable: why, note: `The site could not be reached: ${why} Nothing was crawled.` };
   }
 }

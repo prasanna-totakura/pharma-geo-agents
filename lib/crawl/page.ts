@@ -1,5 +1,6 @@
 // Crawl one page: fetch → extract → classify → evidence → existing markup. No DB access here.
 import { safeFetch, type FetchOptions } from './fetch';
+import { botWall, explainError, explainStatus } from './explain';
 import { combineJsonld, extract, type Extracted } from './extract';
 import { classify } from './classify';
 import { detectEvidence, detectBrand, type Profile } from './evidence';
@@ -17,9 +18,13 @@ export type CrawlOutcome = { ok: true; page: CrawledPage } | { ok: false; reason
 export async function crawlPage(url: string, origin: string, profile: Profile, o: FetchOptions = {}): Promise<CrawlOutcome> {
   let r;
   try { r = await safeFetch(url, { ...o, scopeUrl: origin }); }
-  catch (e) { return { ok: false, reason: (e as Error).message, skipped: (e as Error).name === 'BlockedUrlError' }; }
+  catch (e) { return { ok: false, reason: explainError(e), skipped: (e as Error).name === 'BlockedUrlError' }; }
   if (r.loginGated) return { ok: false, reason: 'Login-gated page excluded (no credentials are sent).', skipped: true };
-  if (r.status >= 400) return { ok: false, reason: `HTTP ${r.status}`, skipped: false };
+  if (r.status >= 400) return { ok: false, reason: explainStatus(r.status, r.body), skipped: false };
+  // Some bot walls answer 200 with a challenge page instead of the content.
+  const wall = botWall(r.body);
+  if (wall && r.body.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').length < 3000)
+    return { ok: false, reason: `The site answered with ${wall} (a challenge page instead of the content), which blocks automated crawlers.`, skipped: false };
   if (!/html/i.test(r.contentType)) return { ok: false, reason: `Not an HTML page (${r.contentType || 'unknown type'}).`, skipped: true };
   const x = extract(r.body, r.finalUrl);
   if (x.hasPasswordField && x.text.length < 4000) return { ok: false, reason: 'Login-gated page excluded (password form).', skipped: true };

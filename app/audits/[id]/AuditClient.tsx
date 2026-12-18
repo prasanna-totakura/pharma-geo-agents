@@ -314,7 +314,7 @@ export default function AuditClient({ id }: { id: string }) {
           {a.profile?.market && <><dt>Market</dt><dd>{a.profile.market}</dd></>}
           <dt>Brand profile</dt><dd>{a.profile?.brand || '–'}{a.profile?.molecule ? ` (${a.profile.molecule})` : ''}{a.profile?.organisation ? ` · ${a.profile.organisation}` : ''}</dd>
           <dt>Created</dt><dd>{new Date(a.createdAt).toLocaleString()}</dd>
-          {a.robotsNote && <><dt>robots.txt</dt><dd>{a.robotsNote}</dd></>}
+          {a.robotsNote && <><dt>Site access (robots.txt)</dt><dd>{a.robotsNote}</dd></>}
         </dl>
       </details>
       <details className="more card" style={{ marginTop: 12 }}><summary>Activity log ({s.events.length}) and URLs ({s.urls.length})</summary>

@@ -69,12 +69,13 @@ export async function runBatch(auditId: string, o: RunOpts = {}): Promise<BatchR
     const robots = await robotsFor(a.origin, fo);
     if (!a.robotsNote) {
       await db.update(schema.audits).set({ robotsNote: robots.note }).where(eq(schema.audits.id, auditId));
-      if (a.mode === 'domain') {
+      if (robots.unreachable) await logEvent(auditId, `Site not reachable: ${robots.unreachable}`, 'warn');
+      else if (a.mode === 'domain') {
         const given = (a.profile as { sitemapUrl?: string }).sitemapUrl;
         const sm = await sitemapUrls(a.origin, given ? [given, ...robots.sitemaps.filter((x) => x !== given)] : robots.sitemaps, a.pageLimit, fo);
         const n = await addUrls(auditId, sm.urls.filter((u) => { try { checkUrl(u); return true; } catch { return fo.allowPrivateForTests ?? false; } }), a.pageLimit);
         await logEvent(auditId, `robots.txt: ${robots.note} Sitemap: ${sm.urls.length} URL(s) found, ${n} added (limit ${a.pageLimit}).${sm.notes.length ? ` ${sm.notes.join(' ')}` : ''}`, sm.notes.length && !sm.urls.length ? 'warn' : 'info');
-      } else await logEvent(auditId, `robots.txt: ${robots.note}`);
+      } else await logEvent(auditId, robots.unreachable ? `Site not reachable: ${robots.unreachable}` : `robots.txt: ${robots.note}`, robots.unreachable ? 'warn' : undefined);
     }
     let profile = a.profile;
     while (processed < maxUrls && Date.now() - t0 < budgetMs) {
@@ -85,6 +86,7 @@ export async function runBatch(auditId: string, o: RunOpts = {}): Promise<BatchR
       const mark = (state: string, reason?: string) => db.update(schema.auditUrls).set({ state, reason: reason ?? null, attemptedAt: new Date() }).where(eq(schema.auditUrls.id, next.id));
       processed++;
       if (!sameSite(next.url, a.origin)) { await mark('skipped', 'Outside the domains in scope'); continue; }
+      if (robots.unreachable) { await mark('error', `Site not reachable: ${robots.unreachable}`); continue; }
       if (!robots.isAllowed(next.url)) { await mark('skipped', 'Disallowed by robots.txt'); continue; }
       const r = await crawlPage(next.url, a.origin, profile, fo);
       if (!r.ok) {
@@ -155,12 +157,10 @@ export async function failReason(auditId: string) {
   const urls = await db.select().from(schema.auditUrls).where(eq(schema.auditUrls.auditId, auditId)).orderBy(asc(schema.auditUrls.position));
   const first = urls.find((u) => u.state !== 'done' && u.reason);
   if (!first) return urls.length ? 'No page could be analysed.' : 'No URLs in scope.';
-  const st = first.reason?.match(/^HTTP (\d{3})/)?.[1];
   const label = first.url === a?.startUrl ? 'Start URL' : 'URL';
-  if (st === '403' || st === '401' || st === '429') return `${label} returned HTTP ${st}: the site blocks automated retrieval.`;
-  if (st) return `${label} returned HTTP ${st}.`;
-  if (/robots/i.test(first.reason ?? '')) return `${label} is disallowed by robots.txt.`;
-  return `${label} could not be retrieved: ${first.reason}`;
+  if (/^Disallowed by robots/i.test(first.reason ?? '')) return `${label} is disallowed by robots.txt, so it was not crawled.`;
+  const r = (first.reason ?? '').replace(/^Site not reachable: /, '');
+  return `${label} could not be retrieved. ${r.charAt(0).toUpperCase()}${r.slice(1)}`;
 }
 
 export async function pauseAudit(auditId: string) {
