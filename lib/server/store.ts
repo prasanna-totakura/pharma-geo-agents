@@ -1,0 +1,101 @@
+// Persistence helpers shared by the generator (single page) and audits. Server only.
+import { and, eq } from 'drizzle-orm';
+import { getDb, schema } from '@/lib/db';
+import type { CrawledPage } from '@/lib/crawl/page';
+import { validate } from '@/lib/schema/validator';
+import type { PageContext } from '@/lib/schema/types';
+import { checkUrl } from '@/lib/crawl/guard';
+import { config } from '@/lib/config';
+import { coverageFindings } from '@/lib/schema/coverage';
+
+export type AuditMode = 'single' | 'list' | 'domain';
+
+export async function createAudit(input: { name?: string; startUrl: string; mode: AuditMode; urls?: string[]; pageLimit?: number; profile?: { brand?: string; molecule?: string; organisation?: string; market?: string; domains?: string[]; sitemapUrl?: string } }) {
+  const start = checkUrl(input.startUrl);
+  const origin = start.origin;
+  const db = await getDb();
+  const pageLimit = Math.min(Math.max(input.pageLimit ?? config.pageLimit(), 1), 200);
+  const [a] = await db.insert(schema.audits).values({
+    name: input.name?.trim() || `${start.hostname} · ${input.mode === 'single' ? 'single page' : input.mode === 'list' ? 'URL list' : 'domain'}`,
+    startUrl: start.toString(), origin, mode: input.mode, pageLimit, profile: input.profile ?? {}, status: 'queued',
+  }).returning();
+  const urls = input.mode === 'list' ? (input.urls ?? []) : [start.toString()];
+  const clean = [...new Set(urls.map((u) => { try { const x = checkUrl(u); const h = x.hostname.replace(/^www\./, ''); return x.origin === origin || h === start.hostname.replace(/^www\./, '') || (input.profile?.domains ?? []).some((d) => h === d || h.endsWith(`.${d}`)) ? x.toString() : null; } catch { return null; } }).filter(Boolean) as string[])].slice(0, pageLimit);
+  if (clean.length) await db.insert(schema.auditUrls).values(clean.map((url, position) => ({ auditId: a.id, url, position })));
+  await logEvent(a.id, `Audit created (${input.mode}, limit ${pageLimit}).`);
+  return a;
+}
+
+export async function logEvent(auditId: string | null, message: string, level: 'info' | 'warn' | 'error' = 'info') {
+  const db = await getDb();
+  await db.insert(schema.events).values({ auditId, message, level });
+}
+
+export const ctxFromPage = (p: CrawledPage, origin: string, profile: PageContext['profile'], productUrl?: string): PageContext => ({
+  url: p.finalUrl, origin, pageType: p.pageType, audience: p.audience, title: p.title, h1: p.h1, text: p.text,
+  crumbs: p.crumbs, faq: p.faq, evidence: p.evidence, profile, productUrl,
+});
+
+/** Store a crawled page and the findings for its live markup (replaces an earlier copy of the same URL). */
+export async function storePage(auditId: string, origin: string, p: CrawledPage, profile: PageContext['profile'], llmNote?: string) {
+  const db = await getDb();
+  const old = await db.select({ id: schema.pages.id }).from(schema.pages).where(and(eq(schema.pages.auditId, auditId), eq(schema.pages.finalUrl, p.finalUrl)));
+  for (const o of old) await db.delete(schema.pages).where(eq(schema.pages.id, o.id));
+  const [row] = await db.insert(schema.pages).values({
+    auditId, url: p.url, finalUrl: p.finalUrl, httpStatus: p.status, pageType: p.pageType, audience: p.audience,
+    classifiedBy: llmNote ? 'llm' : 'rules', title: p.title, h1: p.h1, text: p.text.slice(0, 50_000), crumbs: p.crumbs, faq: p.faq,
+    existingJsonld: p.existingJsonld, evidence: p.evidence, segments: p.segments.map(({ id, selector, text }) => ({ id, selector, text })),
+    geo: { classifyReason: p.classifyReason, llmNote: llmNote ?? null, h1Count: p.h1Count, ldBlocks: p.ldBlocks },
+  }).returning();
+  await refreshFindings(row.id, ctxFromPage(p, origin, profile));
+  return row;
+}
+
+/** Re-validate the page's live markup and replace its open findings (decisions on findings are kept by key). */
+export async function refreshFindings(pageId: string, ctx: PageContext) {
+  const db = await getDb();
+  const [p] = await db.select().from(schema.pages).where(eq(schema.pages.id, pageId));
+  const prev = await db.select().from(schema.findings).where(eq(schema.findings.pageId, pageId));
+  const keep = new Map(prev.filter((f) => f.state !== 'open').map((f) => [f.key, f.state]));
+  await db.delete(schema.findings).where(eq(schema.findings.pageId, pageId));
+  const r = p.existingJsonld ? validate(p.existingJsonld, { ctx }) : null;
+  const rows = (r?.findings ?? []).filter((f) => f.severity !== 'info' || f.layer === 'pharma').map((f) => ({
+    auditId: p.auditId, pageId, key: f.id, rule: f.rule, severity: f.severity, layer: f.layer, message: f.message, path: f.path,
+    why: f.why ?? null, fix: f.fix ?? null, state: keep.get(f.id) ?? (f.rule === 'gated-evidenced' || f.rule === 'approval-entity' && f.severity === 'info' ? 'mlr_pending' : 'open'),
+  }));
+  // Page-level findings: no structured data, and each missing recommended type (with its page evidence).
+  // Site-wide types (Organization, WebSite) are judged on the homepage when the audit has one.
+  const [a] = await db.select({ mode: schema.audits.mode }).from(schema.audits).where(eq(schema.audits.id, p.auditId));
+  const home = (u: string) => { try { return new URL(u).pathname.replace(/\/$/, '') === ''; } catch { return false; } };
+  let siteScope = a?.mode === 'single' || home(p.finalUrl);
+  if (!siteScope) {
+    const sib = await db.select({ url: schema.pages.finalUrl }).from(schema.pages).where(eq(schema.pages.auditId, p.auditId));
+    siteScope = !sib.some((x) => home(x.url));
+  }
+  for (const c of coverageFindings(ctx, p.existingJsonld, { siteScope })) rows.push({
+    auditId: p.auditId, pageId, key: c.key, rule: c.rule, severity: c.severity, layer: c.layer, message: c.message, path: c.path,
+    why: c.why, fix: null, state: keep.get(c.key) ?? (c.rule === 'missing-type-mlr' ? 'mlr_pending' : 'open'),
+  });
+  if (rows.length) await db.insert(schema.findings).values(rows);
+  await db.update(schema.pages).set({ score: r ? r.score : null }).where(eq(schema.pages.id, pageId));
+  return r;
+}
+
+/** Re-validate one page with site context and recompute its schema health. */
+export async function recomputePage(pageId: string) {
+  const { pageContext } = await import('./context');
+  const { healthOf } = await import('@/lib/schema/health');
+  const db = await getDb();
+  const ctx = await pageContext(pageId);
+  if (!ctx) return;
+  await refreshFindings(pageId, ctx);
+  const [p] = await db.select({ existing: schema.pages.existingJsonld }).from(schema.pages).where(eq(schema.pages.id, pageId));
+  await db.update(schema.pages).set({ health: healthOf(ctx, p.existing) as unknown as Record<string, unknown> }).where(eq(schema.pages.id, pageId));
+}
+
+/** Decisions may change until the audit is completed. */
+export async function auditEditable(auditId: string) {
+  const db = await getDb();
+  const [a] = await db.select({ status: schema.audits.status }).from(schema.audits).where(eq(schema.audits.id, auditId));
+  return !!a && a.status !== 'complete';
+}
