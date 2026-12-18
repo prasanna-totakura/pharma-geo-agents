@@ -171,8 +171,8 @@ export function GeneratorClient() {
       </details>
       {busy && <div className="warnbox">{busy}</div>}
       {err && <div className="errbox">{err}</div>}
-      {!pageId && !busy && <div className="card"><p className="muted">Crawl a page, or choose one analysed in a project, to generate evidence-backed JSON-LD.</p>
-        {pages.length > 0 && <select className="i" defaultValue="" onChange={(e) => e.target.value && router.push(`/generator?page=${e.target.value}`)}><option value="">Choose an analysed page…</option>{pages.map((p) => <option key={p.id} value={p.id}>{p.auditName} · {pathOf(p.url)} · {p.pageType}</option>)}</select>}</div>}
+      {!pageId && !busy && <div className="card"><p className="muted">{q.get('type') ? <>Choose a page to build <b className="mono">{q.get('type')}</b> markup for. Values come only from that page or the approved brand profile.</> : 'Crawl a page, or choose one analysed in a project, to generate evidence-backed JSON-LD.'}</p>
+        {pages.length > 0 && <select className="i" defaultValue="" onChange={(e) => e.target.value && router.push(`/generator?page=${e.target.value}${q.get('type') ? `&type=${encodeURIComponent(q.get('type')!)}` : ''}`)}><option value="">Choose an analysed page…</option>{pages.map((p) => <option key={p.id} value={p.id}>{p.auditName} · {pathOf(p.url)} · {p.pageType}</option>)}</select>}</div>}
       {d && types && (
         <div className="gen">
           <div className="card">
