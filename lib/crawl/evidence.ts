@@ -84,7 +84,46 @@ export function detectEvidence(url: string, origin: string, x: Extracted, pageTy
     const strengths = find(segs, /\b(?:strengths?|available (?:as|in))\b[^.]{0,60}?((?:\d+(?:\.\d+)?\s*(?:mg|mcg|g|mL)\s*(?:,|;|and|or|\/)?\s*){2,})/i);
     if (strengths) det('DrugStrength.strengthValue', strengths.m[1].replace(/\s*(and|or|\/)\s*/g, ', ').replace(/[,;\s]+$/, ''), strengths.s.selector);
     // Gated: only from a clearly labelled section; recorded for MLR review, never output without approval.
-    for (const g of gatedValues(segs)) if (!ev[g.key]) ev[g.key] = { value: g.value, selector: g.selector, source: 'detected', section: g.section, note: `Gated: needs MLR approval before output. From the section "${g.section}".` };
+    const gated = gatedValues(segs);
+    for (const g of gated) if (!ev[g.key]) ev[g.key] = { value: g.value, selector: g.selector, source: 'detected', section: g.section, note: `Gated: needs MLR approval before output. From the section "${g.section}".` };
+    // Library C2: the MedicalTherapy wrapper carries the same label sections (benefit and risk together).
+    // Values are copied as gated evidence only: never output until MLR approval.
+    const toTherapy: Record<string, string> = { 'ApprovedIndication.name': 'indication', 'MedicalContraindication.name': 'contraindication', 'Drug.warning': 'seriousAdverseOutcome' };
+    for (const g of gated) {
+      const prop = toTherapy[g.key];
+      if (prop && !ev[`MedicalTherapy.${prop}`]) ev[`MedicalTherapy.${prop}`] = { value: g.value, selector: g.selector, source: 'detected', section: g.section, note: `Gated: needs MLR approval before output. From the section "${g.section}".` };
+    }
+    // Name pattern from library C2 ("<Brand> therapy"): a label, never output on its own (no approved values yet).
+    if (gated.some((g) => toTherapy[g.key]) && !ev['MedicalTherapy.name']) ev['MedicalTherapy.name'] = { value: `${brand} therapy`, selector: 'Library C2 name pattern (brand + "therapy")', source: 'profile' };
+  }
+
+  // Library H7: label documents linked from the page (PI, Medication Guide, IFU).
+  // The Prescribing Information is the primary label document; otherwise the first one linked.
+  const doc = (x.docLinks ?? []).find((d) => /prescribing information|summary of product characteristics|smpc/i.test(d.name)) ?? (x.docLinks ?? [])[0];
+  if (doc && (drugPage || brand)) {
+    det('DigitalDocument.name', doc.name, doc.selector);
+    det('DigitalDocument.url', doc.url, doc.selector);
+    if (/\.pdf(\?|$)/i.test(doc.url)) det('DigitalDocument.encodingFormat', 'application/pdf', doc.selector);
+  }
+
+  // Library A2 / R9: adverse event reporting line (the company's number, not the regulator's MedWatch line).
+  const AE_RE = /\breport (?:negative |possible |suspected )?(?:side effects?|adverse (?:events?|reactions?))\b[^.]{0,160}?((?:1[-. ]?)?\(?\d{3}\)?[-. ]\d{3}[-. ]\d{4}|1-8\d\d-[A-Z0-9-]{7,9})/gi;
+  let ae: { phone: string; selector: string } | null = null;
+  for (const sg of segs) {
+    for (const m of sg.text.matchAll(AE_RE)) if (!/FDA|MedWatch|1088|Yellow Card|MHRA/i.test(m[0])) { ae = { phone: m[1], selector: sg.selector }; break; }
+    if (ae) break;
+  }
+  if (ae && (drugPage || brand)) {
+    det('ContactPoint.telephone', ae.phone, ae.selector);
+    det('ContactPoint.contactType', 'adverse event reporting', ae.selector, 'Library A2 contactType for an AE reporting line');
+  }
+
+  // Library Part 21: savings / patient-support programme → Service provided by the Organization.
+  if (pageType === 'Savings / access' && x.h1) {
+    det('Service.name', x.h1, 'h1');
+    const kind = /co-?pay|savings?|afford|cost|financial/i.test(`${x.h1} ${url}`) ? 'Patient savings program' : /support|nurse|coach|access/i.test(`${x.h1} ${url}`) ? 'Patient support program' : '';
+    if (kind) det('Service.serviceType', kind, /co-?pay|savings?|afford|cost|financial|support|nurse|coach|access/i.test(x.h1) ? 'h1' : 'Fetched URL');
+    det('Service.url', pageUrl, x.canonical ? 'link[rel=canonical]' : 'Fetched URL');
   }
 
   // Condition / trial / video

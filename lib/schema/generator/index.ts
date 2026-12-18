@@ -22,7 +22,8 @@ const S = (v: string) => `https://schema.org/${v.replace(/^https?:\/\/schema\.or
 /** Recommended types for the page: primary always; supporting only when evidenced. */
 export function recommend(ctx: PageContext): { primary: string[]; supporting: string[] } {
   const rec = RECOMMEND[(ctx.pageType as PageType)] ?? RECOMMEND.Other;
-  const has = (t: string) => Object.keys(ctx.evidence).some((k) => k.startsWith(`${t}.`)) || (t === 'BreadcrumbList' && ctx.crumbs.length > 0) || (t === 'Organization' && !!ctx.profile.organisation);
+  // Library H2: FAQPage only for Q&A visible on the page (the page-node defaults are not evidence of a FAQ).
+  const has = (t: string) => (t === 'FAQPage' ? ctx.faq.length > 0 : Object.keys(ctx.evidence).some((k) => k.startsWith(`${t}.`)) || (t === 'BreadcrumbList' && ctx.crumbs.length > 0) || (t === 'Organization' && !!ctx.profile.organisation));
   const primary = rec.primary.filter((t) => t !== 'FAQPage' || ctx.faq.length > 0 || ctx.pageType === 'FAQ');
   const supporting = rec.supporting.filter(has);
   // Homepage: the site-wide WebSite entity belongs here (counted once for the domain).
@@ -141,6 +142,30 @@ export function buildGraph(ctx: PageContext, types: string[], rows: FieldRow[]):
     g.push(v);
     if (page && !page.mainEntity) page.mainEntity = { '@id': v['@id'] };
   }
+  // Library C2: MedicalTherapy wrapper linked to the Drug; output only once an MLR-approved value exists.
+  if (has('MedicalTherapy') && rows.some((r) => r.type === 'MedicalTherapy' && r.state === 'Approved')) {
+    const t: JsonObj = { '@type': 'MedicalTherapy', '@id': nodeId(url, 'therapy'), name: val('MedicalTherapy', 'name') };
+    const RANGE: Record<string, string> = { indication: 'ApprovedIndication', contraindication: 'MedicalContraindication', seriousAdverseOutcome: 'MedicalEntity', adverseOutcome: 'MedicalEntity' };
+    for (const k of Object.keys(RANGE)) if (val('MedicalTherapy', k)) t[k] = { '@type': RANGE[k], name: val('MedicalTherapy', k) };
+    if (drug) t.drug = { '@id': DRUG };
+    g.push(t);
+  }
+  // Library H7: label document (PI / Medication Guide) about the Drug.
+  if (has('DigitalDocument') && val('DigitalDocument', 'url')) {
+    const d: JsonObj = { '@type': 'DigitalDocument', '@id': nodeId(val('DigitalDocument', 'url'), 'document'), name: val('DigitalDocument', 'name'), url: val('DigitalDocument', 'url'), encodingFormat: val('DigitalDocument', 'encodingFormat'), publisher: { '@id': ORG } };
+    if (drug) { d.about = { '@id': DRUG }; drug.subjectOf = { '@id': d['@id'] }; }
+    g.push(d);
+  }
+  // Library Part 21: savings / support programme as a Service provided by the Organization (never Offer).
+  if (has('Service') && val('Service', 'name')) {
+    const sv: JsonObj = { '@type': 'Service', '@id': nodeId(url, 'service'), name: val('Service', 'name'), serviceType: val('Service', 'serviceType'), url: val('Service', 'url'), provider: { '@id': ORG } };
+    g.push(sv);
+    if (page && !page.mainEntity) page.mainEntity = { '@id': sv['@id'] };
+  }
+  // Library A2 / R9: AE reporting line as a ContactPoint on the Organization.
+  if (has('ContactPoint') && val('ContactPoint', 'telephone')) {
+    org.contactPoint = { '@type': 'ContactPoint', contactType: val('ContactPoint', 'contactType'), telephone: val('ContactPoint', 'telephone'), url: val('ContactPoint', 'url'), areaServed: val('ContactPoint', 'areaServed') };
+  }
   const reviewer = val('MedicalWebPage', 'reviewedBy');
   const personName = val('Person', 'name') || reviewer;
   if ((has('Person') || reviewer) && personName) {
@@ -158,7 +183,7 @@ export function buildGraph(ctx: PageContext, types: string[], rows: FieldRow[]):
     if (page) page.breadcrumb = { '@id': bl['@id'] };
   }
   for (const t of types) {
-    if (['Drug', 'DrugStrength', 'MedicalCondition', 'MedicalTrial', 'MedicalStudy', 'MedicalObservationalStudy', 'VideoObject', 'Person', 'FAQPage', 'BreadcrumbList', 'Organization', 'WebSite'].includes(t) || isPageType(t) || !has(t)) continue;
+    if (['MedicalTherapy', 'DigitalDocument', 'Service', 'ContactPoint', 'Drug', 'DrugStrength', 'MedicalCondition', 'MedicalTrial', 'MedicalStudy', 'MedicalObservationalStudy', 'VideoObject', 'Person', 'FAQPage', 'BreadcrumbList', 'Organization', 'WebSite'].includes(t) || isPageType(t) || !has(t)) continue;
     const n: JsonObj = { '@type': t, '@id': nodeId(url, t.toLowerCase()) };
     for (const f of fieldsFor(t)) n[f.prop] = val(t, f.prop);
     g.push(n);

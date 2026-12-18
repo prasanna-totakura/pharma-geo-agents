@@ -12,10 +12,14 @@ export type Extracted = {
   crumbs: { name: string; url: string }[];
   faq: { q: string; a: string; selector: string }[];
   jsonld: string[]; links: string[];
+  /** Links to label documents (PI, Medication Guide, IFU, SmPC, PIL) by their visible anchor text. Library H7. */
+  docLinks?: { name: string; url: string; selector: string }[];
   hasPasswordField: boolean; iframes: { src: string; title: string; selector: string }[];
   logo?: { url: string; selector: string };
 };
 
+/** Anchor text naming a label document (whole label, not a sentence). */
+export const DOC_RE = /^(?:(?:full |u\.s\. |us )?prescribing information|medication guide|patient information(?: leaflet)?|instructions for use|summary of product characteristics|smpc|patient package insert|package leaflet)(?: (?:and|&) (?:medication guide|patient information|instructions for use))?$/i;
 const clean = (s: string) => s.replace(/\s+/g, ' ').trim();
 
 /** Short, stable-enough CSS path: nearest #id ancestor, then tag:nth-of-type steps. */
@@ -42,6 +46,13 @@ export function extract(html: string, pageUrl: string): Extracted {
   const logoEl = $('header img[alt*="logo" i], img[class*="logo" i], a[class*="logo" i] img').first();
   const logo = logoEl.length ? { url: abs(logoEl.attr('src')), selector: selectorOf($, logoEl[0]) } : undefined;
   const hasPasswordField = $('input[type="password"]').length > 0;
+  const docLinks: NonNullable<Extracted['docLinks']> = [];
+  $('a[href]').each((_, e) => {
+    const name = clean($(e).text()).replace(/\s*[(\[]?pdf[)\]]?$/i, '');
+    const url = abs($(e).attr('href')).replace(/#.*$/, '');
+    if (!/^https?:/.test(url) || name.length > 80 || docLinks.some((d) => d.url === url)) return;
+    if (DOC_RE.test(name)) docLinks.push({ name, url, selector: selectorOf($, e) });
+  });
   const links = [...new Set($('a[href]').map((_, e) => abs($(e).attr('href'))).get().filter((u) => /^https?:/.test(u)).map((u) => u.replace(/#.*$/, '')))];
 
   // Hidden dialogs, modals and "you are now leaving / HCP site" interstitials are not page content:
@@ -95,7 +106,7 @@ export function extract(html: string, pageUrl: string): Extracted {
     canonical: abs($('link[rel="canonical"]').attr('href')), metaDescription: clean($('meta[name="description"]').attr('content') ?? ''),
     siteName: clean($('meta[property="og:site_name"]').attr('content') ?? ''),
     noindex: /noindex/i.test($('meta[name="robots"]').attr('content') ?? ''),
-    text, segments, crumbs, faq: faq.slice(0, 50), jsonld, links, hasPasswordField, iframes, logo,
+    text, segments, crumbs, faq: faq.slice(0, 50), jsonld, links, docLinks: docLinks.slice(0, 10), hasPasswordField, iframes, logo,
   };
 }
 

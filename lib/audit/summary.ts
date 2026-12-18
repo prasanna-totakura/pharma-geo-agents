@@ -51,7 +51,7 @@ export async function auditSummary(auditId: string) {
     const rec = recommend(ctx);
     const present = new Set(nodesOf(parse(p.existingJsonld)).flatMap(({ n }) => typesOf(n)));
     const issuesByType: Record<string, string[]> = {};
-    for (const f of fs) if (f.layer !== 'google' && f.severity !== 'info' && !CLOSED.has(f.state) && f.rule !== 'missing-type' && f.rule !== 'no-markup')
+    for (const f of fs) if (f.layer !== 'google' && f.severity !== 'info' && !CLOSED.has(f.state) && !f.rule.startsWith('missing-type') && f.rule !== 'no-markup')
       for (const t of present) if (new RegExp(`\\b${t}\\b`).test(f.message)) (issuesByType[t] ??= []).push(shortMsg(f.message));
     const types = typeStates(ctx, p.existingJsonld, issuesByType);
     // Approval-type entities count as a gap only once MLR has approved their source value (typeStates applies this).
@@ -69,7 +69,7 @@ export async function auditSummary(auditId: string) {
   });
   const site = siteHealth(pageRows.filter((p) => p.health).map((p) => ({ id: p.id, health: p.health! })));
   let prim = 0, have = 0;
-  for (const p of pageRows) for (const t of p.types.filter((x) => x.role === 'primary')) { prim++; if (t.state !== 'Missing · recommended' && !(t.state === 'Present · needs correction' && !p.present.includes(t.type))) have++; }
+  for (const p of pageRows) for (const t of p.types.filter((x) => x.role === 'primary')) { prim++; if (!t.state.startsWith('Missing') && !(t.state === 'Present · needs correction' && !p.present.includes(t.type))) have++; }
   const geo = geoChecks(pages, findings, urls);
   const counted = geo.filter((g) => g.state !== 'na');
   const shown = displayStatus(audit, pages.length);

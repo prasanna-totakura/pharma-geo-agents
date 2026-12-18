@@ -28,9 +28,10 @@ const VS: Record<string, [string, string, string]> = {
   Approved: ['gated', 'MLR approved', 'Recorded MLR approval. The value is included and stays flagged for MLR review.'],
   Empty: ['empty', 'Not found', 'No value was found on the page. Add one, or leave it empty to omit the property.'],
 };
-const TAG: Record<TypeState['state'], string> = { 'Missing · recommended': 'new', 'Present · valid': 'ex', 'Present · needs correction': 'fix', 'Present · not recommended': 'no' };
+const TAG: Record<TypeState['state'], string> = { 'Missing · recommended': 'new', 'Missing · needs MLR approval': 'rec', 'Present · valid': 'ex', 'Present · needs correction': 'fix', 'Present · not recommended': 'no' };
 const STATE_DEF: Record<TypeState['state'], string> = {
   'Missing · recommended': 'The page content supports this type, but the current markup does not include it.',
+  'Missing · needs MLR approval': 'The page shows label content (safety, indication, contraindications) for this type. Its medical values stay empty until MLR approves the source text.',
   'Present · valid': 'This type is already in the live markup and passes checks.',
   'Present · needs correction': 'This type is in the live markup but has errors or gaps to correct.',
   'Present · not recommended': 'This type is in the live markup but should not be used on this page.',

@@ -19,7 +19,7 @@ const TABS = ['Pages', 'Findings review', 'GEO readiness', 'Decisions'] as const
 const STEPS: [string, string][] = [['Setup', 'Domain, scope and brand'], ['Page retrieval', 'Retrieve in-scope URLs'], ['Schema validation', 'Check markup against rules'], ['Findings review', 'Technical and MLR decisions']];
 const STATE_LABEL: Record<string, string> = { open: 'No decision', confirmed: 'Confirmed – to fix', accepted: 'Risk accepted', mlr_pending: 'MLR pending', mlr_approved: 'MLR approved', mlr_rejected: 'MLR rejected – remove', resolved: 'Resolved' };
 const STATE_PILL: Record<string, string> = { open: 'n', confirmed: 'high', accepted: 'medium', mlr_pending: 'high', mlr_approved: 'ok', mlr_rejected: 'critical', resolved: 'ok' };
-const TSTATE: Record<string, string> = { 'Missing · recommended': 'new', 'Present · needs correction': 'fix', 'Present · valid': 'ex', 'Present · not recommended': 'no' };
+const TSTATE: Record<string, string> = { 'Missing · recommended': 'new', 'Missing · needs MLR approval': 'rec', 'Present · needs correction': 'fix', 'Present · valid': 'ex', 'Present · not recommended': 'no' };
 const MODE: Record<string, string> = { single: 'Single page', list: 'Selected URLs', domain: 'Full domain (sitemap)' };
 
 /** Recommended fix shown on every finding (final UI findingRow). */
@@ -28,6 +28,11 @@ function recommendedFix(f: any): string {
   const R: Record<string, string> = {
     'no-markup': 'Generate evidence-backed JSON-LD for this page in the Schema Generator, then validate it and send it for review.',
     'missing-type': `Add ${f.path} in the Schema Generator, using only values visible on the page or approved.`,
+    'missing-type-mlr': `Send the visible section to MLR. Once approved, record the approval and add ${f.path} in the Schema Generator; until then its medical values stay empty.`,
+    'fair-balance': 'Add the approved risk information (warning, contraindication or adverse outcomes) next to the indication, or remove the indication.',
+    'rx-rating': 'Remove the Review / AggregateRating from the prescription medicine.',
+    'unbranded-drug': 'Remove the Drug node: this page names no brand (unbranded disease content).',
+    'ae-contact': 'Add the AE reporting line to the Organization as a ContactPoint (contactType "adverse event reporting").',
     'substance-for-drug': 'Change the type to Drug and link it from the page node with mainEntity.',
     'approval-claim': 'Send the wording to MLR. If approved, keep it word for word as on the page; otherwise remove it from the markup.',
     'entities-unlinked': 'Give each entity an @id and link them: page → mainEntity → Drug, publisher → Organization.',
@@ -155,13 +160,13 @@ export default function AuditClient({ id }: { id: string }) {
 
   const FindingRow = ({ f }: { f: any }) => {
     const pg = pageOf(f.pageId); const d = activeDecision(f.id);
-    const ty = f.rule === 'missing-type' ? f.path : pg?.types?.[0]?.type ?? '';
+    const ty = f.rule === 'missing-type' || f.rule === 'missing-type-mlr' ? f.path : pg?.types?.[0]?.type ?? '';
     return (
       <div className="fix" data-rule={f.rule}>
         <div><span className={`pill ${f.severity}`}>{SEVERITY_LABEL[f.severity as Severity]}</span></div>
         <div>
           <b>{f.message}</b>
-          <div className="muted">Page <a href="#" className="mono" onClick={(e) => { e.preventDefault(); if (pg) setDrawer({ pid: pg.id, tab: 'issues' }); }}>{pg?.path}</a> · {LAYER_LABEL[f.layer as Layer]} check{f.path && f.rule !== 'missing-type' ? <> · <span className="path">{f.path}</span></> : null}</div>
+          <div className="muted">Page <a href="#" className="mono" onClick={(e) => { e.preventDefault(); if (pg) setDrawer({ pid: pg.id, tab: 'issues' }); }}>{pg?.path}</a> · {LAYER_LABEL[f.layer as Layer]} check{f.path && f.rule !== 'missing-type' && f.rule !== 'missing-type-mlr' ? <> · <span className="path">{f.path}</span></> : null}</div>
           {f.why && <div className="small muted">{f.why}</div>}
           <div className="small rfw"><strong>Recommended fix:</strong> {recommendedFix(f)}</div>
         </div>

@@ -1,21 +1,21 @@
 // Pharma Schema Repository: the ONE rule source.
-// Mirrors .claude/skills/pharma-schema-repository/SKILL.md. Generator, validator, audit and UI
-// import from here and never redefine these lists. Change the skill and this file together.
-// TODO(Indegene library): re-check every list below against the Indegene GEO Accelerator Schema
-// Library when it is shared; v1 treats the skill as the source of truth.
+// Source: docs/pharma-medical-schema-library.md (Pharma & Medical Schema Library), with the skill
+// .claude/skills/pharma-schema-repository/SKILL.md. Generator, validator, audit and UI import from here and
+// never redefine these lists. Library references: Part 1.2 guardrails (R1–R11), Part 21 page-type mapping,
+// A2 ContactPoint, C2 Drug Therapy Wrapper (MedicalTherapy), H2 FAQPage, H7 DigitalDocument.
 
 export type FieldKind = 'text' | 'url' | 'date' | 'gated' | `enum:${'prescriptionStatus' | 'audienceType' | 'status' | 'trialDesign'}`;
 export type Field = { prop: string; kind: FieldKind };
 
-/** Repository groups: [key, label, description, types]. 34 types. */
+/** Repository groups: [key, label, description, types]. 37 types. */
 export const REPO_GROUPS: ReadonlyArray<readonly [string, string, string, readonly string[]]> = [
-  ['medicine', 'Product & drug identity', 'Branded medicine pages, product overviews and prescribing information.', ['Drug', 'DrugClass', 'DrugStrength', 'Substance']],
-  ['dosing', 'Dosing, indications & safety', 'Label-backed prescribing, administration and important safety information.', ['DoseSchedule', 'ApprovedIndication', 'DrugLegalStatus', 'MedicalContraindication']],
+  ['medicine', 'Product & drug identity', 'Branded medicine pages, product overviews and prescribing information.', ['Drug', 'DrugClass', 'DrugStrength', 'Substance', 'DigitalDocument']],
+  ['dosing', 'Dosing, indications & safety', 'Label-backed prescribing, administration and important safety information.', ['MedicalTherapy', 'DoseSchedule', 'ApprovedIndication', 'DrugLegalStatus', 'MedicalContraindication']],
   ['disease', 'Disease education & diagnostics', 'Condition overviews, symptoms, risk factors and diagnostic testing.', ['MedicalCondition', 'MedicalSignOrSymptom', 'MedicalRiskFactor', 'MedicalTest', 'DiagnosticProcedure']],
   ['evidence', 'Clinical trials & evidence', 'Trial pages, study results, research publications and guidelines.', ['MedicalTrial', 'MedicalObservationalStudy', 'MedicalScholarlyArticle', 'MedicalGuideline', 'Dataset']],
   ['content', 'HCP & patient content', 'Medical resources, visible FAQs, media and audience information.', ['MedicalWebPage', 'MedicalAudience', 'FAQPage', 'VideoObject']],
   ['providers', 'Organizations, clinicians & reviewers', 'Company identity, medical reviewers and healthcare provider listings.', ['Organization', 'Person', 'MedicalOrganization', 'MedicalClinic', 'Physician']],
-  ['access', 'Savings & patient access', 'Savings program pages and documented cost information.', ['WebPage', 'DrugCost', 'ContactPoint']],
+  ['access', 'Savings & patient access', 'Savings program pages and documented cost information.', ['WebPage', 'Service', 'DrugCost', 'ContactPoint']],
   ['site', 'Website structure & navigation', 'Connect page and site identity, sections and visible navigation.', ['WebSite', 'BreadcrumbList', 'CollectionPage', 'AboutPage']],
 ];
 export const REPO_TYPES = new Set(REPO_GROUPS.flatMap((g) => g[3]));
@@ -41,6 +41,7 @@ export const REQUIRED: Record<string, readonly string[]> = {
   Person: ['name'], MedicalOrganization: ['name'], MedicalClinic: ['name'], Physician: ['name'], HowTo: ['name'],
   DrugCost: ['costCategory', 'costCurrency'],
   ContactPoint: ['contactType', 'telephone'],
+  MedicalTherapy: ['name'], DigitalDocument: ['name', 'url'], Service: ['name', 'serviceType'],
   BreadcrumbList: ['itemListElement'],
 };
 export const requiredFor = (t: string): readonly string[] => REQUIRED[t] ?? ['name'];
@@ -111,7 +112,10 @@ export const FIELDS: Record<string, readonly Field[]> = {
   MedicalScholarlyArticle: [f('headline'), f('datePublished', 'date'), f('author'), f('publicationType')],
   Article: [f('headline'), f('datePublished', 'date'), f('author')],
   MedicalGuideline: [f('name'), f('guidelineDate', 'date'), f('evidenceLevel', 'gated')],
-  MedicalTherapy: [f('name'), f('drug', 'gated'), f('indication', 'gated')],
+  // Library C2: the therapy wrapper carries benefit and risk together (fair balance, R2). All medical values gated.
+  MedicalTherapy: [f('name'), f('indication', 'gated'), f('contraindication', 'gated'), f('seriousAdverseOutcome', 'gated'), f('adverseOutcome', 'gated')],
+  DigitalDocument: [f('name'), f('url', 'url'), f('encodingFormat')],
+  Service: [f('name'), f('serviceType'), f('url', 'url')],
   Dataset: [f('name'), f('description'), f('url', 'url')],
   MedicalAudience: [f('audienceType', 'enum:audienceType')],
   VideoObject: [f('name'), f('description'), f('thumbnailUrl', 'url'), f('uploadDate', 'date'), f('duration'), f('contentUrl', 'url'), f('embedUrl', 'url')],
@@ -120,7 +124,7 @@ export const FIELDS: Record<string, readonly Field[]> = {
   Person: [f('name'), f('jobTitle')],
   MedicalOrganization: [f('name'), f('address'), f('telephone'), f('medicalSpecialty')], MedicalClinic: [f('name'), f('address'), f('telephone'), f('medicalSpecialty')], Physician: [f('name'), f('address'), f('medicalSpecialty')],
   DrugCost: [f('costCategory'), f('costCurrency'), f('costPerUnit', 'gated')],
-  ContactPoint: [f('contactType'), f('telephone'), f('areaServed')],
+  ContactPoint: [f('contactType'), f('telephone'), f('url', 'url'), f('areaServed')],
   HowTo: [f('name')],
   BreadcrumbList: [], // built from the visible breadcrumb trail
 };
@@ -148,7 +152,21 @@ export const GUIDANCE: Record<string, string> = {
   VideoObject: 'Describe the video; Google requires name, thumbnailUrl and uploadDate.',
   BreadcrumbList: 'Built from the visible breadcrumb trail, never from the URL alone.',
   WebPage: 'Savings or access programmes are a WebPage, never Product/Offer.',
+  MedicalTherapy: 'Library C2 wrapper: links the Drug to its indication and risks (fair balance). Every medical value needs MLR approval.',
+  DigitalDocument: 'Library H7: the Prescribing Information, Medication Guide or IFU linked from the page, about the Drug.',
+  Service: 'Library Part 21: savings or patient-support programme, provided by the Organization. Never Offer on an Rx page.',
+  ContactPoint: 'Library A2 / R9: adverse event reporting or medical information line, on the Organization.',
 };
+
+/** Library guardrails and rules the validator enforces: [library reference, validator rule, check, severity here]. */
+export const LIBRARY_RULES: ReadonlyArray<readonly [string, string, string, string]> = [
+  ['R1 · RULE-VISIBLE-PARITY', 'text-not-visible', 'Every value in markup must be visible on the page.', 'Medium (Critical for medical statements: off-label)'],
+  ['R2 · RULE-FAIR-BALANCE', 'fair-balance', 'A node carrying benefit (indication) needs risk (warning, contraindication or adverse outcome) on the same page.', 'Critical (blocks)'],
+  ['R4 · RULE-NO-PRODUCT', 'unbranded-drug', 'No Drug node on an unbranded disease page (no brand visible).', 'Critical (blocks)'],
+  ['R6 · RULE-NO-RATING-RX', 'rx-rating', 'No Review or AggregateRating on a prescription Drug.', 'Critical (blocks)'],
+  ['R7 · project rule', 'rx-commercial', 'No Product or Offer on prescription-medicine pages.', 'Critical (blocks)'],
+  ['R9 · RULE-AE-CONTACT', 'ae-contact', 'An adverse event reporting line shown on the page belongs on the Organization as a ContactPoint.', 'Medium (site-level gap, not a false claim)'],
+];
 
 /** Gated property, or a gated field of an approval-type entity (e.g. ApprovedIndication.name). */
 export const isGatedField = (type: string, prop: string) => isGated(type, prop) || !!FIELDS[type]?.some((x) => x.prop === prop && x.kind === 'gated');

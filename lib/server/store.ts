@@ -74,7 +74,7 @@ export async function refreshFindings(pageId: string, ctx: PageContext) {
   }
   for (const c of coverageFindings(ctx, p.existingJsonld, { siteScope })) rows.push({
     auditId: p.auditId, pageId, key: c.key, rule: c.rule, severity: c.severity, layer: c.layer, message: c.message, path: c.path,
-    why: c.why, fix: null, state: keep.get(c.key) ?? 'open',
+    why: c.why, fix: null, state: keep.get(c.key) ?? (c.rule === 'missing-type-mlr' ? 'mlr_pending' : 'open'),
   });
   if (rows.length) await db.insert(schema.findings).values(rows);
   await db.update(schema.pages).set({ score: r ? r.score : null }).where(eq(schema.pages.id, pageId));

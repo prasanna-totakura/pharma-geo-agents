@@ -278,6 +278,39 @@ export function validate(text: string, opts: ValidateOptions = {}): ValidationRe
       add('substance-for-drug', 'high', 'repository', `Substance is used for the marketed medicine "${short(nm, 50)}". Use Drug when a specific marketed medicine is the main subject.`, [...path, '@type'], undefined,
         'Substance describes a chemical substance; consumers do not read it as a medicine with a brand, prescription status and manufacturer.');
   }
+  // Library rules (docs/pharma-medical-schema-library.md, Part 1.2 and Part 4.4).
+  const all = nodes.map(({ n }) => n);
+  const hasType = (t: string) => all.some((n) => typesOf(n).includes(t));
+  const filled = (n: JsonObj, k: string) => n[k] != null && n[k] !== '' && !(Array.isArray(n[k]) && !(n[k] as unknown[]).length);
+  // R2 · RULE-FAIR-BALANCE: benefit (indication) needs risk on the same page.
+  const benefit = nodes.find(({ n }) => filled(n, 'indication') || typesOf(n).includes('ApprovedIndication'));
+  const risk = all.some((n) => ['warning', 'contraindication', 'adverseOutcome', 'seriousAdverseOutcome'].some((k) => filled(n, k))) || hasType('MedicalContraindication');
+  if (benefit && !risk)
+    add('fair-balance', 'critical', 'pharma', 'Indication in markup with no risk information (warning, contraindication or adverse outcome) on the same page.', benefit.path, undefined,
+      'Library R2 / RULE-FAIR-BALANCE: benefit claims need balanced risk information from the same approved content.');
+  // R6 · RULE-NO-RATING-RX: no Review / AggregateRating on a prescription Drug.
+  const rxDrug = (n: JsonObj) => typesOf(n).includes('Drug') && (/PrescriptionOnly/.test(String(n.prescriptionStatus ?? '')) || rxPage);
+  for (const { n, path } of nodes) {
+    if (!rxDrug(n)) continue;
+    for (const k of ['review', 'aggregateRating']) if (n[k] != null)
+      add('rx-rating', 'critical', 'pharma', `${k} on a prescription Drug.`, [...path, k], { label: `Remove ${k}`, op: { kind: 'remove', path: [...path, k] } },
+        'Library R6 / RULE-NO-RATING-RX: ratings on Rx products create adverse event reporting obligations and promotional risk.');
+  }
+  if (rxPage || all.some((n) => typesOf(n).includes('Drug') && /PrescriptionOnly/.test(String(n.prescriptionStatus ?? ''))))
+    for (const { n, path } of nodes) if (path.length && (typesOf(n).includes('Review') || typesOf(n).includes('AggregateRating')) && !path.includes('review') && !path.includes('aggregateRating'))
+      add('rx-rating', 'critical', 'pharma', `${typesOf(n)[0]} on a prescription-medicine page.`, path, { label: `Remove ${typesOf(n)[0]}`, op: { kind: 'remove', path } },
+        'Library R6 / RULE-NO-RATING-RX: no patient ratings or reviews for prescription medicines.');
+  // R4 · RULE-NO-PRODUCT: no Drug node on an unbranded disease page (no brand visible).
+  if (ctx && ctx.pageType === 'Disease education' && !ctx.profile.brand && !ctx.evidence['Drug.name'] && !/[®™]/.test(`${ctx.title} ${ctx.h1}`))
+    for (const { n, path } of nodes) if (typesOf(n).includes('Drug') && typeof n.name === 'string' && !nrm(`${ctx.text} ${ctx.title} ${ctx.h1}`).includes(nrm(n.name)))
+      add('unbranded-drug', 'critical', 'pharma', `Drug "${short(n.name, 40)}" on an unbranded disease page that names no brand.`, path, path.length ? { label: 'Remove Drug', op: { kind: 'remove', path } } : undefined,
+        'Library R4 / RULE-NO-PRODUCT: unbranded (help-seeking) disease pages must not link to a product.');
+  // R9 · RULE-AE-CONTACT: an AE reporting line on the page belongs on the Organization.
+  const aeLine = ctx?.evidence['ContactPoint.telephone'];
+  if (aeLine && hasType('Organization') && !all.some((n) => typesOf(n).includes('ContactPoint') && /adverse|safety|side effect/i.test(String(n.contactType ?? ''))))
+    add('ae-contact', 'medium', 'repository', `The page shows an adverse event reporting line (${short(aeLine.value, 30)}), but no Organization ContactPoint for adverse event reporting.`, null, undefined,
+      'Library R9 / RULE-AE-CONTACT: every product site shows how to report adverse events; model it as a ContactPoint on the Organization.');
+
   // Unlinked entities: several top-level nodes with no @id and nothing linking them.
   const topList = topNodes(o).filter((n) => Object.keys(n).some((k) => !k.startsWith('@')));
   const linkProps = ['mainEntity', 'about', 'isPartOf', 'publisher', 'manufacturer', 'mainEntityOfPage', 'medicalAudience', 'breadcrumb', 'author', 'reviewedBy', 'subjectOf'];

@@ -10,6 +10,12 @@ duplicate or vary them in other skills; change them here. The logic is the same 
 `REPO_GROUPS`, `REQ`, `REPO_APPROVAL`, `D.gated`, `D.enums`, `D.claimWords` and `D.google` in
 `index.html` (see `docs/schema-intelligence-logic.html`, section 4).
 
+**Rule source:** the Pharma & Medical Schema Library (`docs/pharma-medical-schema-library.md`).
+Recommended types per page type follow its Part 21 mapping; the validator enforces its guardrails
+R2 (fair balance), R4 (no Drug on unbranded pages), R6 (no ratings on Rx Drug) and R9 (AE
+ContactPoint on the Organization). The code copy is `lib/schema/repository.config.ts` and
+`lib/schema/pageTypes.ts`.
+
 ## Core principles
 
 1. **Evidence first.** Every value traces to visible page content (with a CSS selector or
@@ -27,17 +33,17 @@ duplicate or vary them in other skills; change them here. The logic is the same 
 5. **Schema.org validity is not Google eligibility.** Report them separately. Google findings
    are shown as "Google eligibility" only and never change the diagnostic score.
 
-## Repository groups (34 types)
+## Repository groups (37 types)
 
 | Group | Types |
 | --- | --- |
-| Product & drug identity | Drug, DrugClass, DrugStrength, Substance |
-| Dosing, indications & safety | DoseSchedule, ApprovedIndication, DrugLegalStatus, MedicalContraindication |
+| Product & drug identity | Drug, DrugClass, DrugStrength, Substance, DigitalDocument |
+| Dosing, indications & safety | MedicalTherapy, DoseSchedule, ApprovedIndication, DrugLegalStatus, MedicalContraindication |
 | Disease education & diagnostics | MedicalCondition, MedicalSignOrSymptom, MedicalRiskFactor, MedicalTest, DiagnosticProcedure |
 | Clinical trials & evidence | MedicalTrial, MedicalObservationalStudy, MedicalScholarlyArticle, MedicalGuideline, Dataset |
 | HCP & patient content | MedicalWebPage, MedicalAudience, FAQPage, VideoObject |
 | Organizations, clinicians & reviewers | Organization, Person, MedicalOrganization, MedicalClinic, Physician |
-| Savings & patient access | WebPage, DrugCost, ContactPoint |
+| Savings & patient access | WebPage, Service, DrugCost, ContactPoint |
 | Website structure & navigation | WebSite, BreadcrumbList, CollectionPage, AboutPage |
 
 Any other Schema.org type is "Other Schema.org types": allowed, but without repository guidance.
@@ -80,7 +86,12 @@ Types not listed require `name`.
 - **Person:** jobTitle
 - **MedicalTest:** usedToDiagnose. **DiagnosticProcedure:** procedureType
 - **DrugLegalStatus:** applicableLocation. **ContactPoint:** areaServed
-- **MedicalTherapy:** drug, indication (both gated). **MedicalGuideline:** guidelineDate; evidenceLevel (gated)
+- **MedicalTherapy** (library C2 wrapper, linked to the Drug by @id): indication, contraindication,
+  seriousAdverseOutcome, adverseOutcome (all gated; output only once approved).
+- **DigitalDocument** (library H7, PI / Medication Guide): name, url, encodingFormat; about → Drug.
+- **Service** (savings / support programme): name, serviceType, url; provider → Organization.
+- **ContactPoint** (library A2 / R9): contactType "adverse event reporting", telephone, url, on the Organization.
+- **MedicalGuideline:** guidelineDate; evidenceLevel (gated)
 
 ## Gated medical properties
 

@@ -420,3 +420,4 @@ td,th{overflow-wrap:anywhere}
 .repo-item summary .tag{white-space:nowrap;line-height:1.6}
 .repo-props .t{white-space:nowrap;overflow-wrap:normal}
 .tag.fix{display:inline-block;padding:2px 9px;border-bottom:0;gap:0;grid-template-columns:none}
+.finding .g{min-width:0;overflow-wrap:anywhere}

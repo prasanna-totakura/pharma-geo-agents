@@ -6,9 +6,9 @@ import { APPROVAL_TYPES, RX_PAGE_TYPES, SITE_TYPES, isPageType } from './reposit
 import { nodesOf, topNodes, typesOf, type JsonObj } from './jsonld';
 import type { PageContext, Severity } from './types';
 
-export type TypeStateLabel = 'Missing · recommended' | 'Present · needs correction' | 'Present · valid' | 'Present · not recommended';
+export type TypeStateLabel = 'Missing · recommended' | 'Missing · needs MLR approval' | 'Present · needs correction' | 'Present · valid' | 'Present · not recommended';
 export type TypeState = { type: string; role: 'primary' | 'supporting' | 'present'; state: TypeStateLabel; why: string; current: string };
-export type CoverageFinding = { key: string; rule: string; severity: Severity; layer: 'relevance' | 'relationships'; message: string; path: string; why: string; fixLabel: string };
+export type CoverageFinding = { key: string; rule: string; severity: Severity; layer: 'relevance' | 'relationships' | 'pharma'; message: string; path: string; why: string; fixLabel: string };
 
 const parse = (s: string): unknown => { try { return s?.trim() ? JSON.parse(s) : null; } catch { return null; } };
 const q = (s: string, n = 90) => `“${s.length > n ? `${s.slice(0, n - 1)}…` : s}”`;
@@ -42,6 +42,15 @@ function whyFor(t: string, ctx: PageContext): string {
     case 'MedicalTrial': { const i = e('MedicalTrial.identifier'); return i ? `The page shows the trial identifier ${i.value}.` : 'The page reports a clinical trial.'; }
     case 'VideoObject': return 'An embedded video player is on the page.';
     case 'Person': { const p = e('Person.name') ?? e('MedicalWebPage.reviewedBy'); return p ? `A named reviewer or author is visible: ${q(p.value)}.` : 'A named person is visible.'; }
+    case 'MedicalTherapy': {
+      const k = ['MedicalTherapy.seriousAdverseOutcome', 'MedicalTherapy.indication', 'MedicalTherapy.contraindication'].find((x) => ctx.evidence[x]);
+      const ev = k ? ctx.evidence[k] : undefined;
+      return ev ? `The section ${q(ev.section ?? 'label section', 60)} is visible (${q(ev.value, 70)}). Library C2: a MedicalTherapy node carries indication and risks together with the Drug (fair balance, R2).`
+        : `Library C2: ${ctx.pageType} pages carry indication and risks on a MedicalTherapy node linked to the Drug.`;
+    }
+    case 'DigitalDocument': { const d = e('DigitalDocument.name'); return d ? `The page links to ${q(d.value)} (${e('DigitalDocument.url')?.value ?? ''}). Library H7: label documents are DigitalDocument about the Drug.` : 'Library H7: link the PI / Medication Guide as a DigitalDocument.'; }
+    case 'ContactPoint': { const c = e('ContactPoint.telephone'); return c ? `An adverse event reporting line is visible: ${q(c.value)}. Library R9: add it to the Organization as a ContactPoint.` : 'Library R9: every product site shows how to report adverse events.'; }
+    case 'Service': { const sv = e('Service.name'); return sv ? `${where(sv.selector)} names the programme ${q(sv.value)}. Library Part 21: savings / support programmes are a Service (never Offer on Rx pages).` : 'Library Part 21: savings / support programmes are a Service.'; }
     case 'DrugStrength': { const s = e('DrugStrength.strengthValue'); return s ? `Strengths are stated: ${q(s.value)}.` : 'Strengths are stated on the page.'; }
     default: {
       const k = Object.keys(ctx.evidence).find((x) => x.startsWith(`${t}.`));
@@ -84,7 +93,13 @@ export function typeStates(ctx: PageContext, markup: string, issuesByType: Recor
       if (other) { out.push({ type: t, role, why, state: 'Present · needs correction', current: `${other} is used; ${/^[aeiou]/i.test(ctx.pageType) ? 'an' : 'a'} ${ctx.pageType.toLowerCase()} page should be ${t}.` }); continue; }
     }
     if (t === 'Drug' && present.has('Substance')) { out.push({ type: t, role, why, state: 'Present · needs correction', current: 'Substance is used; a marketed medicine should be Drug.' }); continue; }
-    if (APPROVAL_TYPES.has(t) && !approvedFor(t)) continue; // a gap only once MLR has approved the source value
+    if ((APPROVAL_TYPES.has(t) || t === 'MedicalTherapy') && !approvedFor(t)) {
+      // Visible label content (ISI, indication, contraindications) with no approved value yet: show the gap, never fill it.
+      const gatedEv = Object.entries(ctx.evidence).some(([k, e]) => k.startsWith(`${t}.`) && e.source === 'detected');
+      if (gatedEv || (role === 'primary' && t === 'MedicalTherapy'))
+        out.push({ type: t, role, why, state: 'Missing · needs MLR approval', current: `Not in the current markup. Values stay empty until MLR approves the source text.` });
+      continue;
+    }
     out.push({ type: t, role, why, state: 'Missing · recommended', current: markup.trim() ? 'Not in the current markup.' : 'No structured data on this page.' });
   }
   const rxPage = RX_PAGE_TYPES.has(ctx.pageType);
@@ -110,6 +125,10 @@ function missingTitle(t: string, ctx: PageContext): string {
     case 'WebSite': return 'No WebSite entity';
     case 'BreadcrumbList': return 'No BreadcrumbList for the visible breadcrumb trail';
     case 'FAQPage': return 'Visible FAQ has no FAQPage markup';
+    case 'MedicalTherapy': return 'Safety and indication content is visible but not in markup (MedicalTherapy, needs MLR approval)';
+    case 'DigitalDocument': return `No DigitalDocument for the linked ${ctx.evidence['DigitalDocument.name']?.value ?? 'label document'}`;
+    case 'ContactPoint': return 'Adverse event reporting line is not on the Organization (ContactPoint)';
+    case 'Service': return `No Service entity for the programme${ctx.evidence['Service.name'] ? ` ${ctx.evidence['Service.name'].value}` : ''}`;
     default: return `${t} missing (recommended for ${ctx.pageType} pages)`;
   }
 }
@@ -128,6 +147,14 @@ export function coverageFindings(ctx: PageContext, markup: string, opts: { siteS
     fixLabel: 'Generate a draft in the Schema Generator',
   });
   for (const s of typeStates(ctx, markup)) {
+    if (s.state === 'Missing · needs MLR approval') {
+      out.push({
+        key: `missing-type-mlr:${s.type}`, rule: 'missing-type-mlr', severity: 'medium', layer: 'pharma', path: s.type,
+        message: missingTitle(s.type, ctx), why: `${s.why} Values are not filled automatically: send the section for MLR approval, then add the approved text.`,
+        fixLabel: `Review ${s.type} in the Schema Generator`,
+      });
+      continue;
+    }
     if (s.state !== 'Missing · recommended') continue;
     if (SITE_TYPES.includes(s.type) && opts.siteScope === false) continue;
     out.push({
