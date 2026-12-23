@@ -1,18 +1,27 @@
 'use client';
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+
+/** Render overlays at the end of <body>, so they never inherit the styles of the element that opened them
+ *  (for example the white text of the purple Schema health card). */
+function Portal({ children }: { children: ReactNode }) {
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
+  return ready ? createPortal(children, document.body) : null;
+}
 
 /** Modal dialog (final UI `modal()`): Escape and the scrim close it. */
 export function Modal({ title, onClose, children, actions, wide }: { title: ReactNode; onClose: () => void; children: ReactNode; actions?: ReactNode; wide?: boolean }) {
   useEffect(() => { const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose(); addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, [onClose]);
   return (
-    <>
+    <Portal>
       <div className="scrim on" onClick={onClose} />
       <div className={`modal on${wide ? ' wide' : ''}`} role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : undefined}>
         <div className="mh"><h2>{title}</h2><button className="x" aria-label="Close" onClick={onClose}>×</button></div>
         <div className="mb" id="mBody">{children}</div>
         {actions && <div className="mf">{actions}</div>}
       </div>
-    </>
+    </Portal>
   );
 }
 
@@ -20,13 +29,13 @@ export function Modal({ title, onClose, children, actions, wide }: { title: Reac
 export function Drawer({ title, onClose, children }: { title: ReactNode; onClose: () => void; children: ReactNode }) {
   useEffect(() => { const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose(); addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, [onClose]);
   return (
-    <>
+    <Portal>
       <div className="scrim on" onClick={onClose} />
       <aside className="drawer on" role="dialog" aria-modal="true">
         <div className="dh"><div style={{ flex: 1, minWidth: 0 }}>{title}</div><button className="x" aria-label="Close" onClick={onClose}>×</button></div>
         <div className="db">{children}</div>
       </aside>
-    </>
+    </Portal>
   );
 }
 
