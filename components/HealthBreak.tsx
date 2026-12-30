@@ -74,14 +74,21 @@ export function HowExplained({ site }: { site?: boolean }) {
   );
 }
 
+/** Long page text (for example safety information) is cut to a few lines, with "Show all". */
+function Clamp({ text }: { text: string }) {
+  const [all, setAll] = useState(false);
+  if (text.length <= 120) return <>{text}</>;
+  return <>{all ? text : `${text.slice(0, 110).trimEnd()}…`} <button type="button" className="lnk small" onClick={() => setAll(!all)}>{all ? 'Show less' : 'Show all'}</button></>;
+}
+
 function RowsTable({ rows }: { rows: HealthRow[] }) {
   return (
-    <div className="tw"><table className="htbl"><colgroup><col style={{ width: '20%' }} /><col style={{ width: '14%' }} /><col style={{ width: '26%' }} /><col style={{ width: '26%' }} /><col style={{ width: '14%' }} /></colgroup><thead><tr><th>Item</th><th>Category</th><th>What the page shows</th><th>Current schema</th><th>Status</th></tr></thead><tbody>
+    <div className="tw"><table className="htbl"><colgroup><col style={{ width: '22%' }} /><col style={{ width: '13%' }} /><col style={{ width: '25%' }} /><col style={{ width: '22%' }} /><col style={{ width: '18%' }} /></colgroup><thead><tr><th>Item</th><th>Category</th><th>What the page shows</th><th>Current schema</th><th>Status</th></tr></thead><tbody>
       {rows.map((r) => (
-        <tr key={r.key}><td className="mono small">{r.label.split('.').map((x, i) => <span key={i}>{i ? <>.<wbr /></> : null}{x}</span>)}{r.site && <span className="tag cat" style={{ marginLeft: 6 }}>site</span>}</td>
+        <tr key={r.key}><td className="itemc">{r.label.includes('.') ? <><span className="it-type">{r.label.slice(0, r.label.indexOf('.'))}</span><span className="it-prop">{r.label.slice(r.label.indexOf('.') + 1)}</span></> : <span className="it-prop">{r.label}</span>}{r.site && <span className="tag cat" style={{ marginLeft: 6 }}>site</span>}</td>
           <td className="catc"><span className={`pill cat-${r.category}`}>{CAT[r.category] ?? r.category}</span>{r.tier && TIER_LABEL[r.tier] !== CAT[r.category] && <div className="faint small">counts as {TIER_LABEL[r.tier]}</div>}{!r.tier && <div className="faint small">not scored</div>}</td>
-          <td className="small">{r.value}{r.source && <div className="faint mono" style={{ fontSize: 11 }}>{r.source}</div>}</td>
-          <td className="small">{r.found || <span className="faint">Not in the current schema</span>}{r.why && <div className="critical" style={{ fontSize: 12 }}>{r.why}</div>}</td>
+          <td className="small"><Clamp text={String(r.value ?? '')} />{r.source && r.source.length <= 30 && !r.source.includes('>') && <div className="faint mono" style={{ fontSize: 11 }}>{r.source}</div>}</td>
+          <td className="small">{r.found ? <Clamp text={String(r.found)} /> : <span className="faint">Not in the current schema</span>}{r.why && <div className="critical" style={{ fontSize: 12 }}>{r.why}</div>}</td>
           <td><span className={`pill ${HST[r.state]?.[0] ?? 'n'}`}>{HST[r.state]?.[1] ?? r.state}</span></td></tr>))}
     </tbody></table></div>
   );

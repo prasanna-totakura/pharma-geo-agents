@@ -476,3 +476,12 @@ td,th{overflow-wrap:anywhere}
 .htbl{table-layout:fixed}
 .htbl td{overflow-wrap:break-word}
 .htbl td:first-child{word-break:normal;overflow-wrap:normal}
+
+/* Item name in two lines (type, then property) so long names never overlap the next column */
+.htbl td.itemc{overflow-wrap:break-word;word-break:normal}
+.htbl td.itemc .it-type{display:block;font-size:11.5px;color:var(--soft)}
+.htbl td.itemc .it-prop{display:block;font-family:var(--mono, ui-monospace, monospace);font-size:12.5px;overflow-wrap:break-word}
+.htbl td.catc{white-space:normal}
+.htbl td.catc .pill{white-space:nowrap}
+
+.htbl td:last-child .pill{white-space:normal;text-align:center;line-height:1.3}
