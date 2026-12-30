@@ -433,3 +433,46 @@ td,th{overflow-wrap:anywhere}
 .tiers .tgate.on b{color:var(--crit)}
 .tiers .faint b{color:var(--faint)}
 .kpi .ksub.critical strong{color:inherit}
+
+/* Real score calculation and the category column */
+.calc-h{margin:16px 0 6px;font-size:14px}
+.steps-calc{margin:0 0 8px;padding-left:20px;font-size:13.5px;line-height:1.6}
+.steps-calc ul{margin:2px 0;padding-left:18px}
+.hnote summary{cursor:pointer;font-size:13px}
+.htbl{table-layout:auto;width:100%}
+.htbl td.catc{white-space:nowrap}
+.htbl th:nth-child(2){white-space:nowrap}
+.pill.cat-must{background:var(--brand-t);color:var(--brand)}
+.pill.cat-should{background:var(--med-t);color:var(--med)}
+.pill.cat-optional,.pill.cat-conditional{background:var(--low-t);color:var(--low)}
+.pill.cat-restricted{background:var(--high-t);color:var(--high)}
+.pill.cat-notAllowed{background:var(--crit-t);color:var(--crit)}
+
+.typeblocks{margin-top:16px}
+.typeblocks .tb{border:1px solid var(--rule);border-radius:10px;padding:8px 12px;margin-top:8px}
+.typeblocks .tbh{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.typeblocks .grow{flex:1}
+
+/* Findings review: owner tiles and grouped finding cards */
+.otiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:4px 0 12px}
+.otile{all:unset;cursor:pointer;border:1px solid var(--rule);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:2px;background:var(--card)}
+.otile b{font-size:24px;line-height:1.1}
+.otile span{font-weight:600}
+.otile small{color:var(--soft);font-size:12px}
+.otile.ot-not_exportable b{color:var(--crit)}.otile.ot-mlr b{color:var(--high)}.otile.ot-seo b{color:var(--brand)}
+.otile.on{outline:2px solid var(--brand);background:var(--brand-t)}
+.otile:focus-visible{outline:2px solid var(--brand)}
+.fcard{border:1px solid var(--rule);border-radius:12px;padding:12px 14px;margin-top:8px;background:var(--card)}
+.fc-top{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:start}
+.fc-title{font-weight:600;font-size:14px}
+.fc-n{color:var(--soft);font-weight:500}
+.fc-do{font-size:13px;margin-top:3px}
+.fc-meta{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:12.5px;color:var(--soft);margin-top:6px}
+.own{border-radius:999px;padding:2px 8px;font-size:12px;font-weight:600}
+.own-not_exportable{background:var(--crit-t);color:var(--crit)}.own-mlr{background:var(--high-t);color:var(--high)}.own-seo{background:var(--brand-t);color:var(--brand)}
+.fc-details{margin-top:10px;padding-top:10px;border-top:1px dashed var(--rule);display:grid;gap:4px;color:var(--ink)}
+.fcard .acts{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;max-width:320px}
+@media (max-width:900px){.otiles{grid-template-columns:1fr}.fc-top{grid-template-columns:1fr}.fcard .acts{justify-content:flex-start}}
+.htbl{table-layout:fixed}
+.htbl td{overflow-wrap:break-word}
+.htbl td:first-child{word-break:normal;overflow-wrap:normal}

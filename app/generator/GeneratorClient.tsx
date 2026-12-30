@@ -1,4 +1,5 @@
 'use client';
+import { TypeBlocks } from '@/components/TypeBlocks';
 import { CheckerCard, type Checked } from '@/components/Checker';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -253,6 +254,8 @@ export function GeneratorClient() {
             <div className="chgkey"><span><i className="k-new" />Not in the current schema</span><span><i className="k-usr" />Edited by you</span></div>
             {rawEdit != null ? <textarea className="i code" style={{ minHeight: 380, width: '100%', fontFamily: 'var(--mono)', fontSize: 12.5 }} value={rawEdit} onChange={(e) => setRawEdit(e.target.value)} aria-label="Edit JSON-LD" />
               : <pre className="code" id="out" style={{ padding: '10px 0', maxHeight: 520, overflow: 'auto' }}>{json.split('\n').map((l, i) => <div key={i} className={`ln ${marks[i] ?? ''}`}><i>{i + 1}</i><span>{l}</span></div>)}</pre>}
+
+            <TypeBlocks json={json} states={states} />
 
             <h3 style={{ marginTop: 16 }}>Schema health if published</h3>
             <p style={{ margin: '4px 0' }}><b style={{ fontSize: 26 }}>{d.health ? `${d.health.pct}%` : '–'}</b>{' '}

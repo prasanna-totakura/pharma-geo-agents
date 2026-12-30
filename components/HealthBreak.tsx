@@ -1,7 +1,7 @@
 'use client';
 // "How this score is calculated" (Part C): weighted tiers from the rule categories, Blocked shown separately.
 import { useState } from 'react';
-import { TIER_LABEL, weighted, type Health, type HealthRow, type SiteHealth, type TierScore } from '@/lib/schema/health';
+import { TIER_LABEL, type Health, type HealthRow, type SiteHealth, type TierScore } from '@/lib/schema/health';
 import { TIER_WEIGHTS } from '@/lib/schema/rules';
 import { Modal } from './Overlay';
 
@@ -26,33 +26,60 @@ export function TierScores({ h, site }: { h: { pct: number | null; tiers?: TierS
   );
 }
 
-/** The fixed explanation with the worked example (numbers from config/rules.json). */
+const r1 = (n: number) => (Math.round(n * 10) / 10).toString();
+
+/** The real calculation for one page: tier scores, weights (shared out when a tier is empty), result. */
+function PageSteps({ h }: { h: Health }) {
+  const tiers = h.tiers ?? [];
+  const used = tiers.filter((t) => t.score != null), empty = tiers.filter((t) => t.score == null);
+  const w = TIER_WEIGHTS;
+  return (
+    <ol className="steps-calc">
+      <li><b>Tier scores</b> (correct ÷ expected):
+        <ul>{tiers.map((t) => <li key={t.tier}>{TIER_LABEL[t.tier]}: {t.score == null ? 'nothing expected on this page' : <>{t.correct} ÷ {t.expected} = <b>{pctOf(t)}</b></>}</li>)}</ul></li>
+      <li><b>Weights</b>: Must-have {w.must}, Should-have {w.should}, Optional {w.optional}.
+        {empty.length > 0 && used.length > 0 && <> {empty.map((t) => TIER_LABEL[t.tier]).join(' and ')} {empty.length === 1 ? 'has' : 'have'} nothing expected, so {empty.length === 1 ? 'its' : 'their'} weight is shared by the other tiers: {used.map((t) => `${TIER_LABEL[t.tier]} ${r1(t.effWeight)}`).join(', ')}.</>}</li>
+      <li><b>Page score</b> = {used.map((t) => `${r1(t.effWeight)} × ${t.correct}/${t.expected}`).join(' + ')} = {used.map((t) => r1(t.effWeight * (t.score ?? 0))).join(' + ')} = <b>{h.pct}%</b></li>
+      <li><b>Blocked</b>: {(h.blocked ?? 0) + (h.needsApproval ?? 0)} item(s) ({h.blocked ?? 0} blocked, {h.needsApproval ?? 0} needing MLR approval). Shown next to the score, not part of it.</li>
+    </ol>
+  );
+}
+
+/** The real calculation for the website: each page score, then the average. */
+function SiteSteps({ site, pages }: { site: SiteHealth; pages: SitePage[] }) {
+  const scored = pages.filter((p) => p.health?.pct != null);
+  const sum = scored.reduce((a, p) => a + (p.health!.pct as number), 0);
+  return (
+    <ol className="steps-calc">
+      <li><b>Each page gets its own score</b> (select a page above to see its calculation): {scored.map((p) => `${p.path} ${p.health!.pct}%`).join(' · ')}.</li>
+      <li><b>Website score</b> = average of the page scores = ({scored.map((p) => p.health!.pct).join(' + ')}) ÷ {scored.length} = {sum} ÷ {scored.length} = <b>{site.pct}%</b></li>
+      <li><b>Tier cards</b> are averaged the same way: {(site.tiers ?? []).map((t) => `${TIER_LABEL[t.tier]} ${pctOf(t)}`).join(', ')}.</li>
+      <li><b>Blocked</b>: {site.blocked + site.needsApproval} item(s) across the pages ({site.blocked} blocked, {site.needsApproval} needing MLR approval). Not part of the score.</li>
+    </ol>
+  );
+}
+
+/** Short rules under the real calculation (numbers from config/rules.json). */
 export function HowExplained({ site }: { site?: boolean }) {
   const w = TIER_WEIGHTS;
-  const ex = weighted({ must: { expected: 6, correct: 5 }, should: { expected: 4, correct: 2 }, optional: { expected: 5, correct: 1 } });
   return (
-    <div className="hnote">
-      <p><b>How this score is calculated</b></p>
+    <details className="hnote"><summary><b>The rules behind the score</b></summary>
       <ul>
-        <li>Each item the page should have is sorted into a tier from the rule categories for this site type: <b>Must-have</b> (weight {w.must}), <b>Should-have</b> (weight {w.should}) and <b>Optional</b> (weight {w.optional}). A <b>Conditional</b> item counts as Must-have once its condition is met. A <b>Restricted</b> item counts in its tier only once MLR approval is recorded.</li>
-        <li><b>Tier score</b> = correct items ÷ expected items in that tier.</li>
-        <li><b>Page score</b> = Σ tier score × tier weight. If a tier has nothing expected on the page, its weight is shared by the other tiers in proportion.</li>
-        {site && <li><b>Website score</b> = the average of the page scores.</li>}
-        <li><b>Blocked</b> is a gate shown next to the score, not part of it: a Not allowed item that is present, or a Restricted value without MLR approval, blocks the page until it is fixed.</li>
+        <li>Each item the page should have is put in a tier from the rule categories for this site type: <b>Must-have</b> (weight {w.must}), <b>Should-have</b> ({w.should}) or <b>Optional</b> ({w.optional}). A <b>Conditional</b> item counts as Must-have once its condition is met. A <b>Restricted</b> item counts only once MLR approval is recorded.</li>
+        <li>If a tier has nothing expected on a page, its weight is shared by the other tiers.</li>
+        {site && <li>The website score is the average of the page scores.</li>}
+        <li><b>Blocked</b> is a gate, not a penalty: a Not allowed item, or a Restricted value without MLR approval, stops the page from being exported until it is fixed.</li>
       </ul>
-      <p><b>Worked example.</b> Must-have 5 of 6 correct, Should-have 2 of 4, Optional 1 of 5:<br />
-        {w.must} × 5/6 + {w.should} × 2/4 + {w.optional} × 1/5 = {Math.round(w.must * 5 / 6)} + {Math.round(w.should * 2 / 4)} + {Math.round(w.optional / 5)} = <b>{ex.pct}%</b>.
-        The old method counted every item the same: 8 of 15 = 53%. Must-have items now weigh more, so missing one of them costs more than missing an Optional one.</p>
-    </div>
+    </details>
   );
 }
 
 function RowsTable({ rows }: { rows: HealthRow[] }) {
   return (
-    <div className="tw"><table><thead><tr><th>Item</th><th>Category · tier</th><th>What the page shows</th><th>Current schema</th><th>Status</th></tr></thead><tbody>
+    <div className="tw"><table className="htbl"><colgroup><col style={{ width: '20%' }} /><col style={{ width: '14%' }} /><col style={{ width: '26%' }} /><col style={{ width: '26%' }} /><col style={{ width: '14%' }} /></colgroup><thead><tr><th>Item</th><th>Category</th><th>What the page shows</th><th>Current schema</th><th>Status</th></tr></thead><tbody>
       {rows.map((r) => (
-        <tr key={r.key}><td className="mono small">{r.label}{r.site && <span className="tag cat" style={{ marginLeft: 6 }}>site</span>}</td>
-          <td className="small">{CAT[r.category] ?? r.category}{r.tier ? ` · ${TIER_LABEL[r.tier]}` : ' · not scored'}</td>
+        <tr key={r.key}><td className="mono small">{r.label.split('.').map((x, i) => <span key={i}>{i ? <>.<wbr /></> : null}{x}</span>)}{r.site && <span className="tag cat" style={{ marginLeft: 6 }}>site</span>}</td>
+          <td className="catc"><span className={`pill cat-${r.category}`}>{CAT[r.category] ?? r.category}</span>{r.tier && TIER_LABEL[r.tier] !== CAT[r.category] && <div className="faint small">counts as {TIER_LABEL[r.tier]}</div>}{!r.tier && <div className="faint small">not scored</div>}</td>
           <td className="small">{r.value}{r.source && <div className="faint mono" style={{ fontSize: 11 }}>{r.source}</div>}</td>
           <td className="small">{r.found || <span className="faint">Not in the current schema</span>}{r.why && <div className="critical" style={{ fontSize: 12 }}>{r.why}</div>}</td>
           <td><span className={`pill ${HST[r.state]?.[0] ?? 'n'}`}>{HST[r.state]?.[1] ?? r.state}</span></td></tr>))}
@@ -66,9 +93,11 @@ export function PageHealthTable({ h }: { h: Health | null }) {
   return (
     <>
       <TierScores h={h} />
-      <p className="small muted">= {h.tiers.filter((t) => t.score != null).map((t) => `${Math.round(t.effWeight)} × ${t.correct}/${t.expected}`).join(' + ')} = {h.pct}%</p>
-      <RowsTable rows={h.rows} />
+      <h4 className="calc-h">How {h.pct}% is calculated for this page</h4>
+      <PageSteps h={h} />
       <HowExplained />
+      <h4 className="calc-h">Items checked on this page</h4>
+      <RowsTable rows={h.rows} />
     </>
   );
 }
@@ -90,7 +119,9 @@ function SiteBody({ site, pages }: { site: SiteHealth; pages: SitePage[] }) {
         })}
         <tr><td><b>Website score</b> (average of {site.pages} page{site.pages === 1 ? '' : 's'})</td><td /><td /><td /><td /><td className="num"><b>{site.blocked + site.needsApproval}</b></td><td className="num"><b>{site.pct == null ? '–' : `${site.pct}%`}</b></td></tr>
       </tbody></table></div>
-      <p className="small muted" style={{ marginTop: 6 }}>Select a page to see its items.</p>
+      <p className="small muted" style={{ marginTop: 6 }}>Select a page to see its calculation and items.</p>
+      <h4 className="calc-h">How {site.pct ?? '–'}% is calculated</h4>
+      <SiteSteps site={site} pages={pages} />
       <HowExplained site />
     </>
   );

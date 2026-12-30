@@ -15,7 +15,7 @@ import { AUDIT_PILL } from '@/lib/ui/status';
 import { DeltaList } from '@/components/Delta';
 import { markupDelta } from '@/lib/schema/delta';
 import { PAGE_TYPES } from '@/lib/schema/pageTypes';
-import { LAYER_LABEL, SEVERITY_LABEL, type Layer, type Severity } from '@/lib/schema/types';
+import { LAYER_LABEL, SEVERITIES, SEVERITY_LABEL, type Layer, type Severity } from '@/lib/schema/types';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Summary = any;
@@ -50,6 +50,9 @@ export default function AuditClient({ id }: { id: string }) {
   const [confirm, setConfirm] = useState<null | { title: string; body: string; label: string; fn: () => void }>(null);
   const [msg, setMsg] = useState(''); const [err, setErr] = useState('');
   const [sevFilter, setSevFilter] = useState<'all' | Severity>('all');
+  const [ownFilter, setOwnFilter] = useState<'all' | 'not_exportable' | 'mlr' | 'seo'>('all');
+  const [pageFilter, setPageFilter] = useState('all');
+  const [openG, setOpenG] = useState<string | null>(null);
   const stop = useRef(false);
 
   const load = useCallback(async () => {
@@ -113,6 +116,20 @@ export default function AuditClient({ id }: { id: string }) {
     }
     await post(`/api/findings/${f.id}/decision`, { kind, note });
   }
+  /** One decision for a group of identical findings (one prompt, one reload). */
+  async function decideMany(fs: any[], kind: string) {
+    let note: string | undefined;
+    if (kind === 'mlr_approve' || kind === 'mlr_reject') {
+      const n = prompt(kind === 'mlr_approve' ? 'MLR approval reference (job code / note).' : 'Reason for rejection (optional)');
+      if (n === null) return; note = n;
+    }
+    setErr(''); setMsg('');
+    for (const f of fs) {
+      const r = await fetch(`/api/findings/${f.id}/decision`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind, note }) });
+      if (!r.ok) { const j = await r.json().catch(() => ({})); setErr(j.error ?? 'Request failed.'); break; }
+    }
+    await load();
+  }
   async function approve(pageId: string, key: string) {
     const ref = prompt(`Record MLR approval for ${key}. Enter the approval reference (MLR job code):`);
     if (!ref) return;
@@ -143,32 +160,56 @@ export default function AuditClient({ id }: { id: string }) {
   const pct = s.urls.length ? Math.round(((done + excluded) / s.urls.length) * 100) : 0;
   // Part E routing: Restricted values → MLR; other Blocked → Not exportable; the rest → SEO (technical fix).
   const ownerF = (f: any) => ownerOf({ severity: f.severity, category: f.category, state: f.state });
-  const mlrF = findings.filter((f: any) => ownerF(f) === 'mlr');
-  const neF = findings.filter((f: any) => !mlrF.includes(f) && ownerF(f) === 'not_exportable');
-  const techF = findings.filter((f: any) => !mlrF.includes(f) && !neF.includes(f));
+  const openOnly = allF.filter((f: any) => !['resolved', 'accepted', 'mlr_approved', 'confirmed'].includes(f.state));
+  const countOwn = (o: string) => openOnly.filter((f: any) => ownerF(f) === o).length;
+  const shown = findings.filter((f: any) => (ownFilter === 'all' || ownerF(f) === ownFilter) && (pageFilter === 'all' || f.pageId === pageFilter));
+  // Identical findings (same check, same message) are shown once, with the pages they affect.
+  type Group = { key: string; fs: any[]; f: any; owner: string };
+  const groups: Group[] = [];
+  for (const f of shown) {
+    const key = `${f.rule}|${f.message}`;
+    const g = groups.find((x) => x.key === key);
+    if (g) g.fs.push(f); else groups.push({ key, fs: [f], f, owner: ownerF(f) });
+  }
+  const OWN_ORDER: Record<string, number> = { not_exportable: 0, mlr: 1, seo: 2 };
+  groups.sort((a, b) => OWN_ORDER[a.owner] - OWN_ORDER[b.owner] || SEVERITIES.indexOf(a.f.severity) - SEVERITIES.indexOf(b.f.severity));
+  const firstSentence = (m: string) => m.split(/(?<=\.)\s/)[0];
 
-  const FindingRow = ({ f }: { f: any }) => {
-    const pg = pageOf(f.pageId); const d = activeDecision(f.id);
-    const ty = f.rule.startsWith('rule-') ? String(f.path).split('.')[0] : pg?.types?.[0]?.type ?? '';
+  const GroupRow = ({ g }: { g: Group }) => {
+    const f = g.f, pages = [...new Map(g.fs.map((x: any) => [x.pageId, pageOf(x.pageId)])).values()].filter(Boolean) as any[];
+    const ty = f.rule.startsWith('rule-') ? String(f.path).split('.')[0] : pages[0]?.types?.[0]?.type ?? '';
+    const undecided = g.fs.filter((x: any) => x.state === 'open' || x.state === 'mlr_pending');
+    const states = [...new Set(g.fs.map((x: any) => x.state))] as string[];
+    const isOpen = openG === g.key;
     return (
-      <div className="fix" data-rule={f.rule}>
-        <div><span className={`pill ${f.severity}`}>{SEVERITY_LABEL[f.severity as Severity]}</span></div>
-        <div>
-          <div className="muted">Page <a href="#" className="mono" onClick={(e) => { e.preventDefault(); if (pg) setDrawer({ pid: pg.id, tab: 'issues' }); }}>{pg?.path}</a> · {LAYER_LABEL[f.layer as Layer]} check{f.path ? <> · <span className="path">{f.path}</span></> : null}</div>
-          <div className="small"><strong>Current status:</strong> {f.message}</div>
-          {f.why && <div className="small muted">{f.why}</div>}
-          {f.reason && <div className="small muted">{f.category && <span className="tag cat">{CATEGORY[f.category] ?? f.category}</span>} {f.reason}</div>}
-          <div className="small rfw"><strong>Recommendation:</strong> {recommendedFix(f)}</div>
-          <div className="small"><strong>Who must act:</strong> {OWNER_LABEL[ownerOf({ severity: f.severity, category: f.category, state: f.state })]}</div>
+      <div className="fcard" data-rule={f.rule}>
+        <div className="fc-top">
+          <span className={`pill ${f.severity}`}>{SEVERITY_LABEL[f.severity as Severity]}</span>
+          <div className="fc-main">
+            <div className="fc-title">{firstSentence(f.message)}{g.fs.length > 1 && <span className="fc-n"> ×{g.fs.length}</span>}</div>
+            <div className="fc-do"><b>What to do:</b> {recommendedFix(f)}</div>
+            <div className="fc-meta">
+              <span>{pages.length === 1 ? 'Page' : `${pages.length} pages`}: {pages.slice(0, 4).map((pg, i) => <span key={pg.id}>{i ? ', ' : ''}<a href="#" className="mono" onClick={(e) => { e.preventDefault(); setDrawer({ pid: pg.id, tab: 'issues' }); }}>{pg.path}</a></span>)}{pages.length > 4 ? ` +${pages.length - 4}` : ''}</span>
+              <span className={`own own-${g.owner}`}>{OWNER_LABEL[g.owner as keyof typeof OWNER_LABEL]}</span>
+              {states.map((st) => <span key={st} className={`pill ${STATE_PILL[st] ?? 'n'}`}>{STATE_LABEL[st] ?? st}</span>)}
+              <button type="button" className="lnk" onClick={() => setOpenG(isOpen ? null : g.key)}>{isOpen ? 'Hide details' : 'Details'}</button>
+            </div>
+          </div>
+          <div className="acts">
+            {editable && undecided.length > 0 && (needsMLR(f) || g.owner === 'mlr'
+              ? <><button className="btn sm" onClick={() => decideMany(undecided, 'mlr_approve')}>MLR approve{undecided.length > 1 ? ` (${undecided.length})` : ''}</button><button className="btn sm ghost" onClick={() => decideMany(undecided, 'mlr_reject')}>MLR reject</button></>
+              : <><button className="btn sm" onClick={() => decideMany(undecided, 'confirm')}>Will fix{undecided.length > 1 ? ` (${undecided.length})` : ''}</button><button className="btn sm ghost" onClick={() => decideMany(undecided, 'accept')}>Accept risk</button></>)}
+            {editable && g.fs.length === 1 && activeDecision(f.id) && <button className="btn ghost sm" onClick={() => post(`/api/decisions/${activeDecision(f.id).id}/undo`)}>Undo</button>}
+            {pages[0] && <Link className="btn sm" href={`/generator?page=${pages[0].id}${ty ? `&type=${encodeURIComponent(ty)}` : ''}`}>Fix in Generator</Link>}
+          </div>
         </div>
-        <div className="acts">
-          <span className={`pill ${STATE_PILL[f.state] ?? 'n'}`}>{STATE_LABEL[f.state] ?? f.state}</span>
-          {editable && (needsMLR(f)
-            ? <><button className="btn sm" onClick={() => decide(f, 'mlr_approve')}>Record MLR approval</button><button className="btn sm ghost" onClick={() => decide(f, 'mlr_reject')}>MLR reject</button></>
-            : <><button className="btn sm" onClick={() => decide(f, 'confirm')}>Confirm (fix)</button><button className="btn sm ghost" onClick={() => decide(f, 'accept')}>Accept risk</button></>)}
-          {editable && d && <button className="btn ghost sm" onClick={() => post(`/api/decisions/${d.id}/undo`)}>Undo</button>}
-          {pg && <Link className="btn sm" href={`/generator?page=${pg.id}${ty ? `&type=${encodeURIComponent(ty)}` : ''}`}>Fix in Schema Generator</Link>}
-        </div>
+        {isOpen && <div className="fc-details small">
+          <div><b>Full finding:</b> {f.message}</div>
+          {f.why && <div><b>Why it matters:</b> {f.why}</div>}
+          {f.reason && <div><b>Rule:</b> {f.category && <span className="tag cat">{CATEGORY[f.category] ?? f.category}</span>} {f.reason}</div>}
+          <div><b>Check:</b> {LAYER_LABEL[f.layer as Layer]}</div>
+          <div><b>Where in the schema:</b> {g.fs.map((x: any) => `${pageOf(x.pageId)?.path ?? ''} ${x.path || ''}`.trim()).join(' · ')}</div>
+        </div>}
       </div>);
   };
 
@@ -254,18 +295,20 @@ export default function AuditClient({ id }: { id: string }) {
 
           {tab === 'Findings review' && (
             <>
-              <div className="explain">
-                <div><b>Where these findings come from</b><p>They were raised automatically during schema validation, when the agent checked the {s.pages.length} retrieved page(s) of this audit against Schema.org, Google and pharma compliance rules, and against the schema types each page should have. No change has been made to the live site.</p></div>
-                <div><b>What to do</b><p>Record a decision for each finding. <strong>MLR findings</strong> involve medical or promotional content and need approval from Medical, Legal and Regulatory review. <strong>Technical findings</strong> are confirmed by the SEO or web owner. Then complete the audit.</p></div>
+              <p className="small muted" style={{ margin: '0 0 10px' }}>Problems found in the current schema of the {s.pages.length} page(s). Nothing has been changed on the live site. Record a decision for each one, then complete the audit.</p>
+              <div className="otiles">
+                {([['not_exportable', 'Fix before export', 'Blocked: stops the schema being exported'], ['mlr', 'Needs MLR approval', 'Medical, Legal and Regulatory review'], ['seo', 'SEO fixes', 'Technical fixes for the web team']] as const).map(([k, t, sub]) => (
+                  <button key={k} type="button" className={`otile ot-${k} ${ownFilter === k ? 'on' : ''}`} onClick={() => setOwnFilter(ownFilter === k ? 'all' : k)}><b>{countOwn(k)}</b><span>{t}</span><small>{sub}</small></button>))}
               </div>
-              <div className="revbar"><div className="bar"><u style={{ width: `${m.decidable ? Math.round((m.decided / m.decidable) * 100) : 100}%` }} /></div><span className="small"><b>{m.decided} of {m.decidable}</b> decisions recorded · {m.mlrQueue} awaiting MLR</span></div>
-              <div className="seg" style={{ margin: '8px 0' }}>
-                {(['all', 'blocked', 'high', 'medium', 'low'] as const).map((k) => <button key={k} className={sevFilter === k ? 'on' : ''} onClick={() => setSevFilter(k)}>{k === 'all' ? 'All' : SEVERITY_LABEL[k]}</button>)}
+              <div className="revbar"><div className="bar"><u style={{ width: `${m.decidable ? Math.round((m.decided / m.decidable) * 100) : 100}%` }} /></div><span className="small"><b>{m.decided} of {m.decidable}</b> decisions recorded</span></div>
+              <div className="row" style={{ gap: 10, margin: '8px 0', flexWrap: 'wrap' }}>
+                <div className="seg">{(['all', 'blocked', 'high', 'medium', 'low'] as const).map((k) => <button key={k} className={sevFilter === k ? 'on' : ''} onClick={() => setSevFilter(k)}>{k === 'all' ? 'All levels' : SEVERITY_LABEL[k]}</button>)}</div>
+                <select className="i" style={{ width: 'auto' }} value={pageFilter} onChange={(e) => setPageFilter(e.target.value)} aria-label="Filter by page"><option value="all">All pages</option>{s.pages.map((p: any) => <option key={p.id} value={p.id}>{p.path}</option>)}</select>
+                {(ownFilter !== 'all' || pageFilter !== 'all' || sevFilter !== 'all') && <button type="button" className="lnk" onClick={() => { setOwnFilter('all'); setPageFilter('all'); setSevFilter('all'); }}>Clear filters</button>}
               </div>
-              {!findings.length ? <div className="empty">No findings{sevFilter !== 'all' ? ' at this severity' : ''}.</div> : <>
-                {mlrF.length > 0 && <><h3 className="fgrp">Requires MLR approval <span>{mlrF.length}</span></h3>{mlrF.map((f: any) => <FindingRow key={f.id} f={f} />)}</>}
-                {neF.length > 0 && <><h3 className="fgrp">Not exportable <span>{neF.length}</span></h3><p className="small muted">Blocked: these keep the page's schema out of every export until they are fixed and the page is re-checked.</p>{neF.map((f: any) => <FindingRow key={f.id} f={f} />)}</>}
-                {techF.length > 0 && <><h3 className="fgrp">Technical review – SEO / web team <span>{techF.length}</span></h3>{techF.map((f: any) => <FindingRow key={f.id} f={f} />)}</>}
+              {!groups.length ? <div className="empty">No findings for these filters.</div> : <>
+                <p className="small muted">{groups.length} problem(s), {shown.length} finding(s). Identical findings are shown once.</p>
+                {groups.map((g) => <GroupRow key={g.key} g={g} />)}
               </>}
               <p className="small muted" style={{ marginTop: 12 }}>A decision is a review record. Findings resolve when a re-crawl no longer shows them.</p>
             </>)}

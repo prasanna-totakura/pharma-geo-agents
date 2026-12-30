@@ -9,10 +9,10 @@ const SITE_TYPES = Object.entries(RULES.siteTypes).map(([k, v]) => [k, v.label] 
 type Mode = 'domain' | 'single' | 'list' | 'sitemap';
 const SCOPE: Record<Mode, string> = { domain: 'Full Domain', single: 'Single Page', list: 'URL List', sitemap: 'Sitemap' };
 const HELP: Record<Mode, string> = {
-  domain: 'Audits public pages found in the sitemap you give, the sitemaps listed in robots.txt, /sitemap.xml and the links on the homepage, up to the page limit.',
-  single: 'Audits one page. Use it for a quick check before publishing.',
-  list: 'Audits up to 50 URLs that you enter, one per line.',
-  sitemap: 'Audits only the pages listed in the sitemap you give, up to the page limit.',
+  domain: 'Checks the whole website. The agent finds pages from the site’s sitemaps and homepage links, up to the page limit.',
+  single: 'Checks one page. Good for a quick check before publishing.',
+  list: 'Checks only the pages you list (up to 50, one per line).',
+  sitemap: 'Checks only the pages in the sitemap you give, up to the page limit.',
 };
 const host = (s: string) => s.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '').replace(/^www\./, '');
 const withScheme = (s: string) => (/^https?:\/\//i.test(s.trim()) ? s.trim() : `https://${s.trim()}`);
@@ -91,7 +91,7 @@ export default function NewAudit() {
           <label className="f">Generic name (INN)<input className="i" value={molecule} onChange={(e) => setMolecule(e.target.value)} /></label>
           <label className="f">Organisation<input className="i" value={org} onChange={(e) => setOrg(e.target.value)} /></label>
         </div>
-        <div className="note" style={{ marginTop: 14 }}>Only public pages on the domains in scope are audited. Pages blocked by robots.txt, pages set to noindex and pages behind a login are skipped. No credentials are sent, and private or internal addresses are refused. Page text is treated as data, never as instructions.</div>
+        <div className="note" style={{ marginTop: 14 }}>Only public pages are checked. Pages blocked by robots.txt, set to noindex or behind a login are skipped. No passwords are used.</div>
         <div role="alert">{err && <div className="msg err" style={{ marginTop: 12 }}>{err}</div>}</div>
         <div className="gacts end" style={{ marginTop: 14 }}>
           <button type="button" className="btn" disabled={busy} onClick={() => commit(false)}>Save as draft</button>
