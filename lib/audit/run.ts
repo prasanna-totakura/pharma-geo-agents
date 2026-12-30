@@ -48,6 +48,8 @@ async function addUrls(auditId: string, urls: string[], limit: number) {
   return add.length;
 }
 
+const isHomeUrl = (u: string) => { try { return new URL(u).pathname.replace(/\/(index\.html?)?$/, '') === ''; } catch { return false; } };
+
 export async function runBatch(auditId: string, o: RunOpts = {}): Promise<BatchResult> {
   const maxUrls = o.maxUrls ?? 3, budgetMs = o.budgetMs ?? 40_000, leaseMs = o.leaseMs ?? 90_000, fo = o.fetch ?? {};
   const t0 = Date.now();
@@ -72,9 +74,11 @@ export async function runBatch(auditId: string, o: RunOpts = {}): Promise<BatchR
     if (!a.robotsNote) {
       await db.update(schema.audits).set({ robotsNote: robots.note }).where(eq(schema.audits.id, auditId));
       if (robots.unreachable) await logEvent(auditId, `Site not reachable: ${robots.unreachable}`, 'warn');
-      else if (a.mode === 'domain') {
+      else if (a.mode === 'domain' || a.mode === 'sitemap') {
+        // Full Domain: the given sitemap + robots.txt sitemaps + /sitemap.xml, then homepage links. Sitemap: only the given sitemap.
         const given = (a.profile as { sitemapUrl?: string }).sitemapUrl;
-        const sm = await sitemapUrls(a.origin, given ? [given, ...robots.sitemaps.filter((x) => x !== given)] : robots.sitemaps, a.pageLimit, fo);
+        const sources = a.mode === 'sitemap' ? [given || `${a.origin}/sitemap.xml`] : [...new Set([...(given ? [given] : []), ...robots.sitemaps, `${a.origin}/sitemap.xml`])];
+        const sm = await sitemapUrls(a.origin, sources, a.pageLimit, fo);
         const n = await addUrls(auditId, sm.urls.filter((u) => { try { checkUrl(u); return true; } catch { return fo.allowPrivateForTests ?? false; } }), a.pageLimit);
         await logEvent(auditId, `robots.txt: ${robots.note} Sitemap: ${sm.urls.length} URL(s) found, ${n} added (limit ${a.pageLimit}).${sm.notes.length ? ` ${sm.notes.join(' ')}` : ''}`, sm.notes.length && !sm.urls.length ? 'warn' : 'info');
       } else await logEvent(auditId, robots.unreachable ? `Site not reachable: ${robots.unreachable}` : `robots.txt: ${robots.note}`, robots.unreachable ? 'warn' : undefined);
@@ -101,7 +105,7 @@ export async function runBatch(auditId: string, o: RunOpts = {}): Promise<BatchR
       if (dup.length) {
         await mark('skipped', next.url.replace(/#.*$/, '') !== r.page.finalUrl ? `Redirects to ${r.page.finalUrl} (already analysed)` : 'Already analysed (reached earlier through a redirect)');
         await logEvent(auditId, `${next.url} redirects to ${r.page.finalUrl}, which is already analysed; counted once.`);
-        if (a.mode === 'domain') await addUrls(auditId, r.page.links.filter((u) => sameSite(u, a.origin) && !/\.(pdf|jpe?g|png|gif|svg|zip|docx?|xlsx?|mp4)(\?|$)/i.test(u)), a.pageLimit);
+        if (a.mode === 'domain' && isHomeUrl(r.page.finalUrl)) await addUrls(auditId, r.page.links.filter((u) => sameSite(u, a.origin) && !/\.(pdf|jpe?g|png|gif|svg|zip|docx?|xlsx?|mp4)(\?|$)/i.test(u)), a.pageLimit);
         continue;
       }
       let llmNote: string | undefined;
@@ -116,7 +120,7 @@ export async function runBatch(auditId: string, o: RunOpts = {}): Promise<BatchR
       }
       await storePage(auditId, a.origin, r.page, profile, llmNote);
       await mark('done');
-      if (a.mode === 'domain') await addUrls(auditId, r.page.links.filter((u) => sameSite(u, a.origin) && !/\.(pdf|jpe?g|png|gif|svg|zip|docx?|xlsx?|mp4)(\?|$)/i.test(u)), a.pageLimit);
+      if (a.mode === 'domain' && isHomeUrl(r.page.finalUrl)) await addUrls(auditId, r.page.links.filter((u) => sameSite(u, a.origin) && !/\.(pdf|jpe?g|png|gif|svg|zip|docx?|xlsx?|mp4)(\?|$)/i.test(u)), a.pageLimit);
       await db.update(schema.audits).set({ leaseUntil: new Date(Date.now() + leaseMs), updatedAt: new Date() }).where(eq(schema.audits.id, auditId));
     }
     const c = await counts(auditId);

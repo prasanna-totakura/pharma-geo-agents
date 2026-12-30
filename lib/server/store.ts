@@ -8,7 +8,7 @@ import { checkUrl } from '@/lib/crawl/guard';
 import { config } from '@/lib/config';
 import { coverageFindings } from '@/lib/schema/coverage';
 
-export type AuditMode = 'single' | 'list' | 'domain';
+export type AuditMode = 'single' | 'list' | 'domain' | 'sitemap';
 
 export async function createAudit(input: { name?: string; startUrl: string; mode: AuditMode; urls?: string[]; pageLimit?: number; profile?: { brand?: string; molecule?: string; organisation?: string; market?: string; domains?: string[]; sitemapUrl?: string } }) {
   const start = checkUrl(input.startUrl);
@@ -16,10 +16,11 @@ export async function createAudit(input: { name?: string; startUrl: string; mode
   const db = await getDb();
   const pageLimit = Math.min(Math.max(input.pageLimit ?? config.pageLimit(), 1), 200);
   const [a] = await db.insert(schema.audits).values({
-    name: input.name?.trim() || `${start.hostname} · ${input.mode === 'single' ? 'single page' : input.mode === 'list' ? 'URL list' : 'domain'}`,
+    name: input.name?.trim() || `${start.hostname} · ${input.mode === 'single' ? 'single page' : input.mode === 'list' ? 'URL list' : input.mode === 'sitemap' ? 'sitemap' : 'full domain'}`,
     startUrl: start.toString(), origin, mode: input.mode, pageLimit, profile: input.profile ?? {}, status: 'queued',
   }).returning();
-  const urls = input.mode === 'list' ? (input.urls ?? []) : [start.toString()];
+  // Sitemap scope audits only the sitemap's pages: the homepage is not queued unless the sitemap lists it.
+  const urls = input.mode === 'list' ? (input.urls ?? []) : input.mode === 'sitemap' ? [] : [start.toString()];
   const clean = [...new Set(urls.map((u) => { try { const x = checkUrl(u); const h = x.hostname.replace(/^www\./, ''); return x.origin === origin || h === start.hostname.replace(/^www\./, '') || (input.profile?.domains ?? []).some((d) => h === d || h.endsWith(`.${d}`)) ? x.toString() : null; } catch { return null; } }).filter(Boolean) as string[])].slice(0, pageLimit);
   if (clean.length) await db.insert(schema.auditUrls).values(clean.map((url, position) => ({ auditId: a.id, url, position })));
   await logEvent(a.id, `Audit created (${input.mode}, limit ${pageLimit}).`);
@@ -36,7 +37,7 @@ export const ctxFromPage = (p: CrawledPage, origin: string, profile: PageContext
   crumbs: p.crumbs, faq: p.faq, evidence: p.evidence, profile, productUrl,
 });
 
-/** Store a crawled page and the findings for its live markup (replaces an earlier copy of the same URL). */
+/** Store a crawled page and the findings for its current schema (replaces an earlier copy of the same URL). */
 export async function storePage(auditId: string, origin: string, p: CrawledPage, profile: PageContext['profile'], llmNote?: string) {
   const db = await getDb();
   const old = await db.select({ id: schema.pages.id }).from(schema.pages).where(and(eq(schema.pages.auditId, auditId), eq(schema.pages.finalUrl, p.finalUrl)));
@@ -51,7 +52,7 @@ export async function storePage(auditId: string, origin: string, p: CrawledPage,
   return row;
 }
 
-/** Re-validate the page's live markup and replace its open findings (decisions on findings are kept by key). */
+/** Re-validate the page's current schema and replace its open findings (decisions on findings are kept by key). */
 export async function refreshFindings(pageId: string, ctx: PageContext) {
   const db = await getDb();
   const [p] = await db.select().from(schema.pages).where(eq(schema.pages.id, pageId));

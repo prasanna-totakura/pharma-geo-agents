@@ -6,7 +6,7 @@ import { healthOf } from '@/lib/schema/health';
 
 const Body = z.object({ text: z.string().max(500_000), pageId: z.string().optional() });
 
-/** Validate JSON-LD. With a page: content checks, plus schema health if this markup were published. */
+/** Validate JSON-LD. With a page: content checks, plus schema health if this schema were published. */
 export async function POST(req: Request) {
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: 'Send { text, pageId? }.' }, { status: 400 });

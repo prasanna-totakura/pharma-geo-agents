@@ -12,7 +12,7 @@ export default function Repository() {
       <div className="stack" style={{ marginTop: 12 }}>
         <div className="card"><h2>Approval-gated properties</h2><p className="small">Left empty without an approved source; with page evidence they are flagged for MLR review. Never generated from model output.</p>
           <div>{[...GATED].map((p) => <span key={p} className="t">{p}</span>)}</div></div>
-        <div className="card"><h2>Prescription-medicine pages</h2><p className="small">Product and Offer markup on these page types is a critical pharma finding and blocks the page:</p>
+        <div className="card"><h2>Prescription-medicine pages</h2><p className="small">Product and Offer schema on these page types is a critical pharma finding and blocks the page:</p>
           <div>{[...RX_PAGE_TYPES].map((p) => <span key={p} className="tag cat" style={{ marginRight: 6 }}>{p}</span>)}</div></div>
         <div className="card"><h2>Library rules checked by the validator</h2><div className="tw"><table className="small"><thead><tr><th>Library rule</th><th>Check</th><th>Severity here</th></tr></thead>
           <tbody>{LIBRARY_RULES.map(([ref, rule, check, sev]) => <tr key={rule}><td><b>{ref}</b><div className="mono muted">{rule}</div></td><td>{check}</td><td>{sev}</td></tr>)}</tbody></table></div></div>

@@ -43,7 +43,7 @@ export default async function Dashboard() {
               <span className="ksub">{m.health == null ? 'Not measured: no expected properties' : `${m.healthCorrect} correct ÷ ${m.healthExpected} expected properties${m.health === 0 && !s.pages.some((p: any) => p.ldBlocks > 0) ? ' · no structured data found on the analysed pages' : ''}`}</span>
               {m.health != null && <HowCalculated site={s.site} pages={s.pages.map((p) => ({ id: p.id, path: p.path, pageType: p.pageType, health: p.health }))} />}</div>
             <div className={`kpi ${m.bySeverity.critical ? 'bad' : ''}`}><span className="kl">Critical issues</span><b>{m.bySeverity.critical}</b><span className="ksub">{m.bySeverity.high} high · {m.bySeverity.medium} medium · {m.blocked} blocked page(s)</span></div>
-            <div className="kpi"><span className="kl">Coverage of key schema types</span><b>{m.keyTypeCoverage == null ? '–' : `${m.keyTypeCoverage}%`}</b><span className="ksub">Recommended primary types present in the markup</span></div>
+            <div className="kpi"><span className="kl">Coverage of key schema types</span><b>{m.keyTypeCoverage == null ? '–' : `${m.keyTypeCoverage}%`}</b><span className="ksub">Recommended primary types present in the schema</span></div>
             <div className="kpi"><span className="kl">Decisions pending ({mlr} MLR)</span><b>{pend}</b><span className="ksub">Across audits in review</span></div>
           </div>
         </>

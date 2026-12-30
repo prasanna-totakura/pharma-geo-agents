@@ -13,7 +13,7 @@ export function ScoreCard({ r }: { r: ValidationResult }) {
         <div>
           <div><strong>Diagnostic score</strong> <span className="muted small">(weighted buckets, internal diagnostic; not schema health and not a search score)</span></div>
           {r.blocked
-            ? <div className="critical"><strong>Blocked – medical conflict.</strong> A critical pharma finding is open; the markup cannot be implementation-ready until it is removed.</div>
+            ? <div className="critical"><strong>Blocked – medical conflict.</strong> A critical pharma finding is open; the schema cannot be implementation-ready until it is removed.</div>
             : <div className="small">Not blocked: no open critical pharma finding.</div>}
         </div>
       </div>

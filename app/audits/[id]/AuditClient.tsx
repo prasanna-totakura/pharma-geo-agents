@@ -1,6 +1,8 @@
 'use client';
 // Audit workspace (final UI `work()`): header actions, 4-step stepper, run card, KPIs, Pages / Findings review /
 // GEO readiness / Decisions, page drawer (Issues · Schema health · Markup · Evidence), setup and activity log.
+import { recommendation } from '@/lib/schema/messages';
+import RULES from '@/config/rules.json';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -16,37 +18,18 @@ import { LAYER_LABEL, SEVERITY_LABEL, type Layer, type Severity } from '@/lib/sc
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Summary = any;
 const TABS = ['Pages', 'Findings review', 'GEO readiness', 'Decisions'] as const;
-const STEPS: [string, string][] = [['Setup', 'Domain, scope and brand'], ['Page retrieval', 'Retrieve in-scope URLs'], ['Schema validation', 'Check markup against rules'], ['Findings review', 'Technical and MLR decisions']];
+const STEPS: [string, string][] = [['Setup', 'Domain, scope and brand'], ['Page retrieval', 'Retrieve in-scope URLs'], ['Schema validation', 'Check the schema against rules'], ['Findings review', 'Technical and MLR decisions']];
 const STATE_LABEL: Record<string, string> = { open: 'No decision', confirmed: 'Confirmed – to fix', accepted: 'Risk accepted', mlr_pending: 'MLR pending', mlr_approved: 'MLR approved', mlr_rejected: 'MLR rejected – remove', resolved: 'Resolved' };
 const STATE_PILL: Record<string, string> = { open: 'n', confirmed: 'high', accepted: 'medium', mlr_pending: 'high', mlr_approved: 'ok', mlr_rejected: 'critical', resolved: 'ok' };
 const TSTATE: Record<string, string> = { 'Missing · recommended': 'new', 'Missing · needs MLR approval': 'rec', 'Present · needs correction': 'fix', 'Present · valid': 'ex', 'Present · not recommended': 'no' };
-const MODE: Record<string, string> = { single: 'Single page', list: 'Selected URLs', domain: 'Full domain (sitemap)' };
+const MODE: Record<string, string> = { domain: 'Full Domain', single: 'Single Page', list: 'URL List', sitemap: 'Sitemap' };
+const SITE_TYPE: Record<string, string> = Object.fromEntries(Object.entries(RULES.siteTypes).map(([k, v]) => [k, v.label]));
+const CATEGORY: Record<string, string> = Object.fromEntries(Object.entries(RULES.categories).map(([k, v]) => [k, v.label]));
+/** Site type in use: the analyst's choice, else the detected one. */
+const siteTypeOf = (p: any) => (p?.siteType && SITE_TYPE[p.siteType] ? { key: p.siteType, how: 'chosen at setup' } : p?.siteTypeDetected && SITE_TYPE[p.siteTypeDetected] ? { key: p.siteTypeDetected, how: 'detected' } : null);
 
 /** Recommended fix shown on every finding (final UI findingRow). */
-function recommendedFix(f: any): string {
-  if (f.fix?.label) return `${f.fix.label} (safe fix in the validator).`;
-  const R: Record<string, string> = {
-    'no-markup': 'Generate evidence-backed JSON-LD for this page in the Schema Generator, then validate it and send it for review.',
-    'missing-type': `Add ${f.path} in the Schema Generator, using only values visible on the page or approved.`,
-    'missing-type-mlr': `Send the visible section to MLR. Once approved, record the approval and add ${f.path} in the Schema Generator; until then its medical values stay empty.`,
-    'fair-balance': 'Add the approved risk information (warning, contraindication or adverse outcomes) next to the indication, or remove the indication.',
-    'rx-rating': 'Remove the Review / AggregateRating from the prescription medicine.',
-    'unbranded-drug': 'Remove the Drug node: this page names no brand (unbranded disease content).',
-    'ae-contact': 'Add the AE reporting line to the Organization as a ContactPoint (contactType "adverse event reporting").',
-    'substance-for-drug': 'Change the type to Drug and link it from the page node with mainEntity.',
-    'approval-claim': 'Send the wording to MLR. If approved, keep it word for word as on the page; otherwise remove it from the markup.',
-    'entities-unlinked': 'Give each entity an @id and link them: page → mainEntity → Drug, publisher → Organization.',
-    'page-no-main-entity': 'Add "mainEntity": {"@id": …} on the page node pointing to the medicine or condition.',
-    'audience-standalone': 'Move the audience into MedicalWebPage.medicalAudience.',
-    'duplicate-entity': 'Keep one node per entity, each with a stable @id.',
-    'value-type': 'Replace the text with an entity of the expected type.',
-    'gated-evidenced': 'Record the MLR approval reference, or leave the property out.',
-    'gated-unsupported': 'Remove the property until an approved source exists.',
-    claim: 'Remove the claim from the markup unless MLR has approved it.',
-    'off-label': 'Remove the statement; structured data may not state indications the page does not.',
-  };
-  return R[f.rule] ?? 'Correct the markup in the Schema Generator, then validate it again.';
-}
+const recommendedFix = (f: any) => recommendation(f);
 const needsMLR = (f: any) => f.layer === 'pharma';
 
 function Meter({ v }: { v: number | null | undefined }) {
@@ -160,15 +143,16 @@ export default function AuditClient({ id }: { id: string }) {
 
   const FindingRow = ({ f }: { f: any }) => {
     const pg = pageOf(f.pageId); const d = activeDecision(f.id);
-    const ty = f.rule === 'missing-type' || f.rule === 'missing-type-mlr' ? f.path : pg?.types?.[0]?.type ?? '';
+    const ty = f.rule.startsWith('rule-') ? String(f.path).split('.')[0] : pg?.types?.[0]?.type ?? '';
     return (
       <div className="fix" data-rule={f.rule}>
         <div><span className={`pill ${f.severity}`}>{SEVERITY_LABEL[f.severity as Severity]}</span></div>
         <div>
-          <b>{f.message}</b>
-          <div className="muted">Page <a href="#" className="mono" onClick={(e) => { e.preventDefault(); if (pg) setDrawer({ pid: pg.id, tab: 'issues' }); }}>{pg?.path}</a> · {LAYER_LABEL[f.layer as Layer]} check{f.path && f.rule !== 'missing-type' && f.rule !== 'missing-type-mlr' ? <> · <span className="path">{f.path}</span></> : null}</div>
+          <div className="muted">Page <a href="#" className="mono" onClick={(e) => { e.preventDefault(); if (pg) setDrawer({ pid: pg.id, tab: 'issues' }); }}>{pg?.path}</a> · {LAYER_LABEL[f.layer as Layer]} check{f.path ? <> · <span className="path">{f.path}</span></> : null}</div>
+          <div className="small"><strong>Current status:</strong> {f.message}</div>
           {f.why && <div className="small muted">{f.why}</div>}
-          <div className="small rfw"><strong>Recommended fix:</strong> {recommendedFix(f)}</div>
+          {f.reason && <div className="small muted">{f.category && <span className="tag cat">{CATEGORY[f.category] ?? f.category}</span>} {f.reason}</div>}
+          <div className="small rfw"><strong>Recommendation:</strong> {recommendedFix(f)}</div>
         </div>
         <div className="acts">
           <span className={`pill ${STATE_PILL[f.state] ?? 'n'}`}>{STATE_LABEL[f.state] ?? f.state}</span>
@@ -185,7 +169,7 @@ export default function AuditClient({ id }: { id: string }) {
     <div className="wrap">
       <nav className="crumb" aria-label="Breadcrumb"><Link href="/audits">Projects</Link><span>›</span><span>{a.name}</span></nav>
       <div className="whead">
-        <div><h1>{a.name}</h1><div className="sub">{a.startUrl} · {MODE[a.mode]}{a.mode === 'domain' ? `, up to ${a.pageLimit} pages` : ''}{a.profile?.market ? ` · ${a.profile.market}` : ''}</div></div>
+        <div><h1>{a.name}</h1><div className="sub">{a.startUrl} · {MODE[a.mode]}{a.mode === 'domain' || a.mode === 'sitemap' ? `, up to ${a.pageLimit} pages` : ''}{a.profile?.market ? ` · ${a.profile.market}` : ''}{siteTypeOf(a.profile) ? ` · ${SITE_TYPE[siteTypeOf(a.profile)!.key]}` : ''}</div></div>
         <div className="acts">
           <span className={`pill ${AUDIT_PILL[status] ?? 'n'}`} data-testid="audit-status">{running ? 'In progress' : a.statusLabel}</span>
           {a.status === 'queued' && !running && <><button className="btn" onClick={() => setConfirm({ title: 'Delete this draft?', body: 'The draft and its setup will be removed from Projects. This cannot be undone.', label: 'Delete draft', fn: del })}>Delete draft</button><button className="btn pri" onClick={run}><Icon name="play" />Start audit</button></>}
@@ -242,13 +226,13 @@ export default function AuditClient({ id }: { id: string }) {
             <div className="lockbox"><Icon name="empty" /><div><b>No pages yet</b>{running ? 'Retrieving pages…' : 'Pages appear here as they are retrieved.'}</div></div>
           ) : (
             <div className="pgl" data-testid="pages-table">
-              <div className="pgh"><span>Page</span><span>Current markup</span><span>Health score</span><span>Status</span></div>
+              <div className="pgh"><span>Page</span><span>Current schema</span><span>Health score</span><span>Status</span></div>
               {[...s.urls.filter((u: any) => u.state !== 'pending'), ...s.pages.filter((p: any) => !s.urls.some((u: any) => u.url === p.reqUrl)).map((p: any) => ({ id: `p-${p.id}`, url: p.reqUrl, state: 'done' }))].map((u: any) => {
                 const p = u.state === 'done' ? s.pages.find((x: any) => x.reqUrl === u.url) ?? s.pages.find((x: any) => x.url === u.url.replace(/#.*$/, '')) : null;
                 if (p) return (
                   <div key={u.id} className="pgr click" data-path={p.path} tabIndex={0} role="button" aria-label={`Open ${p.path}`} onClick={() => setDrawer({ pid: p.id, tab: 'issues' })} onKeyDown={(e) => e.key === 'Enter' && setDrawer({ pid: p.id, tab: 'issues' })}>
                     <span><b className="mono">{p.path}</b><small className="muted">{p.pageType} · {p.audience}</small></span>
-                    <span data-l="Current markup">{p.present.length ? p.present.filter((t: string) => !['ListItem', 'Question', 'Answer'].includes(t)).map((t: string) => <span key={t} className="t">{t}</span>) : <span className="muted small">None</span>}
+                    <span data-l="Current schema">{p.present.length ? p.present.filter((t: string) => !['ListItem', 'Question', 'Answer'].includes(t)).map((t: string) => <span key={t} className="t">{t}</span>) : <span className="muted small">None</span>}
                       {p.missing.length > 0 && <small className="muted">Missing: {p.missing.join(', ')}</small>}</span>
                     <span data-l="Health score"><Meter v={p.health ? p.health.pct : null} />{!p.health && <small className="muted">Not measured</small>}</span>
                     <span data-l="Status"><span className={`pill ${p.statusClass}`}>{p.status.replace(' – medical conflict', '')}</span></span>
@@ -310,8 +294,9 @@ export default function AuditClient({ id }: { id: string }) {
       <details className="more card" style={{ marginTop: 16 }}><summary>Audit setup</summary>
         <dl className="sumdl">
           <dt>Domains in scope</dt><dd className="mono">{Array.isArray(a.profile?.domains) ? a.profile.domains.join(', ') : a.profile?.domains || new URL(a.origin).hostname}</dd>
-          <dt>Scope</dt><dd>{MODE[a.mode]}: <span className="mono">{a.profile?.sitemapUrl || a.startUrl}</span>{a.mode === 'domain' ? ` (limit ${a.pageLimit})` : ''}</dd>
+          <dt>Scope</dt><dd>{MODE[a.mode]}: <span className="mono">{a.profile?.sitemapUrl || a.startUrl}</span>{a.mode === 'domain' || a.mode === 'sitemap' ? ` (limit ${a.pageLimit})` : ''}</dd>
           {a.profile?.market && <><dt>Market</dt><dd>{a.profile.market}</dd></>}
+          {siteTypeOf(a.profile) && <><dt>Site type</dt><dd>{SITE_TYPE[siteTypeOf(a.profile)!.key]} ({siteTypeOf(a.profile)!.key}, {siteTypeOf(a.profile)!.how}){siteTypeOf(a.profile)!.how === 'detected' && a.profile.siteTypeReason ? `. ${a.profile.siteTypeReason}` : ''} Sets which rule categories (Must-have, Should-have, Optional, Conditional, Restricted, Not allowed) apply.</dd></>}
           <dt>Brand profile</dt><dd>{a.profile?.brand || '–'}{a.profile?.molecule ? ` (${a.profile.molecule})` : ''}{a.profile?.organisation ? ` · ${a.profile.organisation}` : ''}</dd>
           <dt>Created</dt><dd>{new Date(a.createdAt).toLocaleString()}</dd>
           {a.robotsNote && <><dt>Site access (robots.txt)</dt><dd>{a.robotsNote}</dd></>}
@@ -335,11 +320,11 @@ export default function AuditClient({ id }: { id: string }) {
 function TypeStates({ p }: { p: any }) {
   if (!p.types?.length) return <p className="small muted">No schema types recommended.</p>;
   return (
-    <div className="tw"><table className="small"><thead><tr><th>Schema type</th><th>State</th><th>Why recommended · current markup</th></tr></thead><tbody>
+    <div className="tw"><table className="small"><thead><tr><th>Schema type</th><th>State</th><th>Why recommended · current schema</th></tr></thead><tbody>
       {p.types.map((t: any) => (
-        <tr key={t.type}><td className="mono" style={{ whiteSpace: 'nowrap' }}>{t.type}<div className="faint" style={{ fontSize: 11 }}>{t.role === 'present' ? 'In current markup' : t.role}</div></td>
+        <tr key={t.type}><td className="mono" style={{ whiteSpace: 'nowrap' }}>{t.type}<div className="faint" style={{ fontSize: 11 }}>{t.role === 'present' ? 'In current schema' : t.role}</div></td>
           <td style={{ whiteSpace: 'nowrap' }}><span className={`tag ${TSTATE[t.state]}`}>{t.state}</span></td>
-          <td>{t.why && <div><b>Why recommended:</b> {t.why}</div>}<div className="muted"><b>Current markup:</b> {t.current}</div></td></tr>))}
+          <td>{t.why && <div><b>Why recommended:</b> {t.why}</div>}<div className="muted"><b>Current schema:</b> {t.current}</div></td></tr>))}
     </tbody></table></div>
   );
 }
@@ -373,9 +358,9 @@ function PageDrawer({ p, tab, setTab, onClose, findings, editable, setType, appr
       {tab === 'score' && <PageHealthTable h={p.health} />}
       {tab === 'schema' && (
         <div style={{ display: 'grid', gap: 16 }}>
-          <div><h3 style={{ marginBottom: 8 }}>Current markup{blocks > 1 ? ` (${blocks} JSON-LD blocks combined into one @graph)` : ''}</h3>{p.existingJsonld ? <JsonBlock text={p.existingJsonld} /> : <p className="muted">None found in the server HTML.</p>}</div>
-          {rec?.json && p.existingJsonld && <div><h3 style={{ marginBottom: 4 }}>Changes vs live markup</h3><p className="small muted" style={{ margin: 0 }}>What publishing the recommended draft would change on this page.</p><DeltaList d={markupDelta(p.existingJsonld, rec.json)} /></div>}
-          <div><h3 style={{ marginBottom: 8 }}>Recommended markup <span className="small muted">(draft, human review required)</span></h3>{!rec ? <p className="muted">Generating…</p> : rec.json ? <JsonBlock text={rec.json} /> : <p className="muted">Could not generate a draft.</p>}{rec?.note && <p className="small muted" style={{ marginTop: 6 }}>{rec.note}</p>}</div>
+          <div><h3 style={{ marginBottom: 8 }}>Current schema{blocks > 1 ? ` (${blocks} JSON-LD blocks combined into one @graph)` : ''}</h3>{p.existingJsonld ? <JsonBlock text={p.existingJsonld} /> : <p className="muted">None found in the server HTML.</p>}</div>
+          {rec?.json && p.existingJsonld && <div><h3 style={{ marginBottom: 4 }}>Changes vs current schema</h3><p className="small muted" style={{ margin: 0 }}>What publishing the recommended draft would change on this page.</p><DeltaList d={markupDelta(p.existingJsonld, rec.json)} /></div>}
+          <div><h3 style={{ marginBottom: 8 }}>Recommended schema <span className="small muted">(draft, human review required)</span></h3>{!rec ? <p className="muted">Generating…</p> : rec.json ? <JsonBlock text={rec.json} /> : <p className="muted">Could not generate a draft.</p>}{rec?.note && <p className="small muted" style={{ marginTop: 6 }}>{rec.note}</p>}</div>
         </div>)}
       {tab === 'evidence' && (
         <>
@@ -390,7 +375,7 @@ function PageDrawer({ p, tab, setTab, onClose, findings, editable, setType, appr
         </>)}
       <div style={{ marginTop: 18, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <Link className="btn pri" href={`/generator?page=${p.id}`}>Open in Schema Generator</Link>
-        <Link className="btn" href={`/validator?page=${p.id}`}>Validate current markup</Link>
+        <Link className="btn" href={`/validator?page=${p.id}`}>Validate current schema</Link>
       </div>
     </Drawer>
   );

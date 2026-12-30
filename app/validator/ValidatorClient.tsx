@@ -1,6 +1,6 @@
 'use client';
-// Schema Validator (final UI `validator()`): page selector (current project first), live markup loaded and validated
-// automatically, validation as you type, verdict with schema health if published, changes vs live markup, diff after
+// Schema Validator (final UI `validator()`): page selector (current project first), current schema loaded and validated
+// automatically, validation as you type, verdict with schema health if published, changes vs current schema, diff after
 // fixes, Google eligibility, How to implement. The diagnostic score stays separate and labelled.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -56,7 +56,7 @@ export function ValidatorClient({ initialText = '', initialPageId = '' }: { init
     const blocks = (page.geo?.ldBlocks as number | undefined) ?? (page.existingJsonld ? 1 : 0);
     const t = page.existingJsonld ? pretty(page.existingJsonld) : '';
     setLive({ text: t, blocks }); setText(t); setApplied([]); setShowDiff(false); setCarried(false);
-    setNote(announce ? (t ? `Loaded the live markup of ${new URL(page.finalUrl).pathname}${blocks > 1 ? `: ${blocks} JSON-LD blocks combined into one @graph` : ''}.` : 'This page has no JSON-LD in its server HTML. Generate it in the Schema Generator.') : '');
+    setNote(announce ? (t ? `Loaded the current schema of ${new URL(page.finalUrl).pathname}${blocks > 1 ? `: ${blocks} JSON-LD blocks combined into one @graph` : ''}.` : 'This page has no JSON-LD in its server HTML. Generate it in the Schema Generator.') : '');
     const d = await run(t, pid);
     setBefore({ text: t, pct: d?.health && d.health.expected ? d.health.pct : null });
   }, [run]);
@@ -70,7 +70,7 @@ export function ValidatorClient({ initialText = '', initialPageId = '' }: { init
     if (k) { try { fromGen = sessionStorage.getItem(k) ?? ''; } catch {} }
     if (pid) setPageId(pid);
     if (pid && fromGen) {
-      // Carried from the generator: compare with the live markup, validate the draft.
+      // Carried from the generator: compare with the current schema, validate the draft.
       fetch(`/api/pages/${pid}`).then((x) => x.json()).then(({ page }) => {
         const t = page?.existingJsonld ? pretty(page.existingJsonld) : '';
         setLive({ text: t, blocks: page?.geo?.ldBlocks ?? (t ? 1 : 0) });
@@ -124,7 +124,7 @@ export function ValidatorClient({ initialText = '', initialPageId = '' }: { init
   return (
     <div className="wrap">
       <div className="ph"><h1>Schema Validator</h1><span className="sub">Check JSON-LD against Schema.org, Google eligibility and pharma compliance rules.</span></div>
-      {carried && <div className="carry"><Icon name="ok" /><span>Carried from the Schema Generator{delta ? ` · ${delta.length} change${delta.length === 1 ? '' : 's'} vs live markup` : ''}.</span>{pageId && <Link className="btn sm" href={`/generator?page=${pageId}`}>Back to generator</Link>}</div>}
+      {carried && <div className="carry"><Icon name="ok" /><span>Carried from the Schema Generator{delta ? ` · ${delta.length} change${delta.length === 1 ? '' : 's'} vs current schema` : ''}.</span>{pageId && <Link className="btn sm" href={`/generator?page=${pageId}`}>Back to generator</Link>}</div>}
       <div className="card">
         <div className="row" style={{ alignItems: 'end' }}>
           <label className="fl" style={{ flex: '2 1 320px' }} htmlFor="ctx">Page URL
@@ -132,7 +132,7 @@ export function ValidatorClient({ initialText = '', initialPageId = '' }: { init
               <option value="">No page: syntax, vocabulary, repository and claims only</option>
               {groups.map((g) => <optgroup key={g.id} label={`${g.id === cur?.auditId ? 'Current project: ' : ''}${g.name}`}>{g.pages.map((p) => <option key={p.id} value={p.id}>{new URL(p.url).pathname} · {p.pageType}</option>)}</optgroup>)}
             </select></label>
-          <button className="btn" disabled={!pageId} onClick={() => loadLive(pageId)}>Load live markup</button>
+          <button className="btn" disabled={!pageId} onClick={() => loadLive(pageId)}>Load current schema</button>
           {pageId ? <Link className="btn" href={`/generator?page=${pageId}`}>Open in generator</Link> : <button className="btn" disabled>Open in generator</button>}
           <button className="btn ghost" onClick={() => { setText(SAMPLE); setApplied([]); setBefore(null); setCarried(false); }}>Load sample (fictional)</button>
         </div>
@@ -148,7 +148,7 @@ export function ValidatorClient({ initialText = '', initialPageId = '' }: { init
           </div>
         </div>
         <div className="stack">
-          {!r && <div className="card"><p className="muted">{pageId && live && !live.text ? 'This page has no markup. Paste JSON-LD or generate it in the Schema Generator.' : 'Choose a page to load its live markup, or paste JSON-LD.'}</p></div>}
+          {!r && <div className="card"><p className="muted">{pageId && live && !live.text ? 'This page has no schema. Paste JSON-LD or generate it in the Schema Generator.' : 'Choose a page to load its current schema, or paste JSON-LD.'}</p></div>}
           {r?.empty && <div className="card"><p className="muted">Nothing to validate.</p></div>}
           {r && !r.empty && v && (
             <>
@@ -159,7 +159,7 @@ export function ValidatorClient({ initialText = '', initialPageId = '' }: { init
                     <div className="small" style={{ marginTop: 3 }}>{h ? <>Schema health if published: {h.correct} of {h.expected} expected properties correct · <HowCalculated page={h} path={r.context ? new URL(r.context.url).pathname : undefined} /></> : r.context ? 'Schema health not measured: nothing on the page evidences a recommended property.' : 'Choose a page to see schema health.'}</div></div>
                 </div>
                 {r.types.length > 0 && <p className="small muted">Types found: {[...new Set(r.types)].filter((t) => !['ListItem', 'Question', 'Answer'].includes(t)).map((t) => <span key={t} className="t">{t}</span>)}</p>}
-                {changedFromLive && <details className="delta" open><summary>Changes vs live markup ({delta ? delta.length : 'all new'})</summary><DeltaList d={delta} /></details>}
+                {changedFromLive && <details className="delta" open><summary>Changes vs current schema ({delta ? delta.length : 'all new'})</summary><DeltaList d={delta} /></details>}
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '8px 0 10px' }}>
                   {fixable > 0 && <button className="btn sm pri" disabled={busy} onClick={() => fix(null)}><Icon name="wand" />Apply all safe fixes ({fixable})</button>}
                   <button className="btn sm" onClick={() => navigator.clipboard.writeText(text)}><Icon name="copy" />Copy</button>

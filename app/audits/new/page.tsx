@@ -3,12 +3,13 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Icon } from '@/components/Icon';
 
-type Mode = 'single' | 'list' | 'domain';
-const SCOPE: Record<Mode, string> = { single: 'Single page', list: 'URL list', domain: 'Full domain (sitemap)' };
+type Mode = 'domain' | 'single' | 'list' | 'sitemap';
+const SCOPE: Record<Mode, string> = { domain: 'Full Domain', single: 'Single Page', list: 'URL List', sitemap: 'Sitemap' };
 const HELP: Record<Mode, string> = {
-  single: 'Audits one page. Use for a quick check before publishing.',
-  list: 'Audits up to 50 URLs you specify, one per line.',
-  domain: 'Audits public URLs listed in the domain sitemap, up to the page limit. Login-gated pages are excluded automatically.',
+  domain: 'Audits public pages found in the sitemap you give, the sitemaps listed in robots.txt, /sitemap.xml and the links on the homepage, up to the page limit.',
+  single: 'Audits one page. Use it for a quick check before publishing.',
+  list: 'Audits up to 50 URLs that you enter, one per line.',
+  sitemap: 'Audits only the pages listed in the sitemap you give, up to the page limit.',
 };
 const host = (s: string) => s.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '').replace(/^www\./, '');
 const withScheme = (s: string) => (/^https?:\/\//i.test(s.trim()) ? s.trim() : `https://${s.trim()}`);
@@ -43,11 +44,11 @@ export default function NewAudit() {
       startUrl = urls[0];
     }
     const sm = sitemap.trim() || sitemapDefault;
-    if (mode === 'domain') { if (!inScope(sm)) return setErr('Sitemap URL: outside the domains in scope.'); startUrl = `https://${new URL(withScheme(sm)).hostname}/`; }
+    if (mode === 'domain' || mode === 'sitemap') { if (!inScope(sm)) return setErr('Sitemap URL: outside the domains in scope.'); startUrl = `https://${new URL(withScheme(sm)).hostname}/`; }
     setBusy(true);
     const res = await fetch('/api/audits', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
       name: name.trim() || `${brand.trim() || doms[0]} – ${SCOPE[mode].toLowerCase()}`, mode, startUrl, urls: mode === 'list' ? urls : undefined, pageLimit: mode === 'single' ? 1 : limit, draft: !run,
-      profile: { brand, molecule, organisation: org, market, domains: doms, sitemapUrl: mode === 'domain' ? sm : undefined },
+      profile: { brand, molecule, organisation: org, market, domains: doms, sitemapUrl: mode === 'domain' || mode === 'sitemap' ? sm : undefined },
     }) });
     const j = await res.json(); setBusy(false);
     if (!res.ok) return setErr(j.error ?? 'Could not create the audit.');
@@ -71,8 +72,8 @@ export default function NewAudit() {
         <div style={{ marginTop: 12 }}>
           {mode === 'single' && <label className="f">Page URL<input className="i" value={page} onChange={(e) => { setPage(e.target.value); setErr(''); }} placeholder={doms[0] ? `https://www.${doms[0]}/` : 'https://www.example.com/'} /></label>}
           {mode === 'list' && <label className="f">URLs to audit <span className="hint">One per line, up to 50, within the domains in scope</span><textarea className="i" rows={6} style={{ font: '13px var(--mono)' }} value={list} onChange={(e) => { setList(e.target.value); setErr(''); }} /></label>}
-          {mode === 'domain' && <div className="row">
-            <label className="f" style={{ flex: '3 1 320px' }}>Sitemap URL <span className="hint">robots.txt sitemaps are also read</span><input className="i" value={sitemap} placeholder={sitemapDefault || 'https://www.example.com/sitemap.xml'} onChange={(e) => { setSitemap(e.target.value); setErr(''); }} /></label>
+          {(mode === 'domain' || mode === 'sitemap') && <div className="row">
+            <label className="f" style={{ flex: '3 1 320px' }}>Sitemap URL <span className="hint">{mode === 'domain' ? 'Optional. robots.txt sitemaps, /sitemap.xml and homepage links are also used' : 'Only the pages in this sitemap are audited'}</span><input className="i" value={sitemap} placeholder={sitemapDefault || 'https://www.example.com/sitemap.xml'} onChange={(e) => { setSitemap(e.target.value); setErr(''); }} /></label>
             <label className="f">Page limit<input className="i" type="number" min={1} max={200} value={limit} onChange={(e) => setLimit(Number(e.target.value))} /></label></div>}
         </div>
         <h3 className="fsec">3. Brand profile</h3>
@@ -82,7 +83,7 @@ export default function NewAudit() {
           <label className="f">Generic name (INN)<input className="i" value={molecule} onChange={(e) => setMolecule(e.target.value)} /></label>
           <label className="f">Organisation<input className="i" value={org} onChange={(e) => setOrg(e.target.value)} /></label>
         </div>
-        <div className="note" style={{ marginTop: 14 }}>Only public pages on the domains in scope are retrieved. robots.txt is respected, login pages are skipped, no credentials are sent, and private or internal addresses are refused. Page text is treated as data, never as instructions.</div>
+        <div className="note" style={{ marginTop: 14 }}>Only public pages on the domains in scope are audited. Pages blocked by robots.txt, pages set to noindex and pages behind a login are skipped. No credentials are sent, and private or internal addresses are refused. Page text is treated as data, never as instructions.</div>
         <div role="alert">{err && <div className="msg err" style={{ marginTop: 12 }}>{err}</div>}</div>
         <div className="gacts end" style={{ marginTop: 14 }}>
           <button type="button" className="btn" disabled={busy} onClick={() => commit(false)}>Save as draft</button>

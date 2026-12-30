@@ -55,7 +55,7 @@ export function classify(url: string, x: Input, profileBrand?: string): Classifi
   if (isi) signals.push('Important Safety Information section present');
   const rx = isi || RX_RE.test(t);
   const drugMarkup = m.types.has('Drug') || m.types.has('Substance');
-  if (m.types.size) signals.push(`Existing markup: ${[...m.types].slice(0, 6).join(', ')}`);
+  if (m.types.size) signals.push(`Current schema: ${[...m.types].slice(0, 6).join(', ')}`);
   const hcpPath = /\/(hcp|health-?care-?professionals?|professionals?)(\/|$)/.test(path);
   const hcpBanner = HCP_RE.test(t.slice(0, 6000)) || HCP_RE.test(head);
   const hcp = m.audience ? m.audience === 'Clinician' : hcpPath || hcpBanner;
@@ -70,12 +70,12 @@ export function classify(url: string, x: Input, profileBrand?: string): Classifi
   if (/prescribing-?information|\/pi(\/|$|\.)|full-prescribing|\/label(\/|$)/.test(path) || /prescribing information/.test(headL)) return r('Prescribing information', 'URL or title mentions prescribing information');
   if (/\/(safety|isi|side-?effects?)(\/|$|-)/.test(path) || /^important safety information/.test(x.h1.toLowerCase())) return r('Safety information', 'URL or H1 is about safety information / side effects');
   if (/\/(sav(e|ings)|co-?pay|[a-z-]*support|access|afford|cost|financial)(\/|$|-)/.test(path) || /\b(savings|co-?pay card)\b/.test(headL)) return r('Savings / access', 'URL or title is about savings, cost or access');
-  // A title naming brand + INN is a product page, even when it also carries trial results or FAQ markup.
+  // A title naming brand + INN is a product page, even when it also carries trial results or FAQ schema.
   const titleInn = x.title.match(BRAND_INN_RE);
   if (titleInn && path !== '/' && !/clinical-?(trial|stud)|\/stud(y|ies)(\/|$)|\/trials?(\/|$)|\/faqs?(\/|$)/.test(path)) return r('Branded medicine', `Page title names ${titleInn[1]} (${titleInn[2]}): product page for a prescription medicine`);
-  if (/clinical-?(trial|stud)|\/stud(y|ies)(\/|$)|\/trials?(\/|$)/.test(path) || m.types.has('MedicalTrial') || /\bNCT\d{8}\b/.test(t)) return r('Clinical study', 'Clinical trial URL, MedicalTrial markup or NCT identifier');
+  if (/clinical-?(trial|stud)|\/stud(y|ies)(\/|$)|\/trials?(\/|$)/.test(path) || m.types.has('MedicalTrial') || /\bNCT\d{8}\b/.test(t)) return r('Clinical study', 'Clinical trial URL, MedicalTrial schema or NCT identifier');
   if (hcp && /dos(e|ing)|administration/.test(`${path} ${headL}`)) return r('HCP resource', 'HCP page about dosing');
-  if (/\/faqs?(\/|$)|frequently-asked/.test(path) || /\b(faq|frequently asked)\b/.test(headL) || m.types.has('FAQPage')) return r('FAQ', 'FAQ URL, title or FAQPage markup');
+  if (/\/faqs?(\/|$)|frequently-asked/.test(path) || /\b(faq|frequently asked)\b/.test(headL) || m.types.has('FAQPage')) return r('FAQ', 'FAQ URL, title or FAQPage schema');
   if (/\/videos?(\/|$)/.test(path)) return r('Video', 'Video URL');
   if (/\/(about|about-us|leadership|our-company|who-we-are)(\/|$)/.test(path)) return r('About', 'About / leadership URL');
   if (/\/(conditions?|diseases?|understanding|what-is|symptoms|learn)(\/|$|-)/.test(path) || /^(what is|understanding|about|living with) /.test(x.h1.toLowerCase()))
@@ -83,7 +83,7 @@ export function classify(url: string, x: Input, profileBrand?: string): Classifi
   if (!isHome && cond && !inn) return r('Disease education', `URL or title names a condition (${cond[0].trim()})`);
   if (hcp && !isHome) return r('HCP resource', 'Healthcare-professional page');
   if (isHome && pharmaSite) return r('Branded medicine', 'Brand homepage for a prescription medicine');
-  if (isHome && m.types.has('Organization') && !rx) return r('Corporate homepage', 'Site homepage with Organization markup and no medicine content');
+  if (isHome && m.types.has('Organization') && !rx) return r('Corporate homepage', 'Site homepage with Organization schema and no medicine content');
   if (isHome) return r('Corporate homepage', 'Site homepage');
   if (brandInHead || drugMarkup) return r('Branded medicine', 'Page about the branded medicine');
   if (x.faq.length >= 3) return r('FAQ', 'Several visible question-and-answer pairs');

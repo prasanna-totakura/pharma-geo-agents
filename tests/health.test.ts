@@ -52,7 +52,7 @@ describe('page status order (first match wins)', () => {
   const f = (layer: string, severity: string) => ({ layer, severity }) as never;
   it.each([
     [[f('pharma', 'critical'), f('syntax', 'critical')], false, 'Blocked – medical conflict'],
-    [[], false, 'No markup'],
+    [[], false, 'No schema'],
     [[f('syntax', 'critical'), f('vocabulary', 'high')], true, 'Critical errors'],
     [[f('vocabulary', 'high'), f('content', 'medium')], true, 'Needs work'],
     [[f('content', 'medium')], true, 'Minor issues'],

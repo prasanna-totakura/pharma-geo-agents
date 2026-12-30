@@ -9,7 +9,7 @@ export const audits = pgTable('audits', {
   name: text('name').notNull(),
   startUrl: text('start_url').notNull(),
   origin: text('origin').notNull(),
-  mode: text('mode').notNull(), // 'single' | 'list' | 'domain'
+  mode: text('mode').notNull(), // 'single' | 'list' | 'domain' | 'sitemap'
   pageLimit: integer('page_limit').notNull().default(25),
   status: text('status').notNull().default('queued'), // queued | running | paused | complete | failed
   leaseUntil: timestamp('lease_until', { withTimezone: true }),

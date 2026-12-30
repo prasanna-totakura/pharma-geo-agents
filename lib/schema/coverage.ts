@@ -1,6 +1,6 @@
 // Schema-type coverage for one page: which recommended types are missing, present or need correction,
-// why each is recommended (page evidence) and what the live markup currently has. Drives the "Missing types"
-// UI, the page-level findings (no markup / missing type) and schema opportunities. Pure: no DB.
+// why each is recommended (page evidence) and what the current schema currently has. Drives the "Missing types"
+// UI, the page-level findings (no schema / missing type) and schema opportunities. Pure: no DB.
 import { recommend } from './generator';
 import { APPROVAL_TYPES, RX_PAGE_TYPES, SITE_TYPES, isPageType } from './repository.config';
 import { nodesOf, topNodes, typesOf, type JsonObj } from './jsonld';
@@ -60,7 +60,7 @@ function whyFor(t: string, ctx: PageContext): string {
 }
 
 /**
- * State of every recommended type, plus types present in the markup that are not recommended.
+ * State of every recommended type, plus types present in the schema that are not recommended.
  * `issuesByType`: open validator findings per type (optional) to flag "needs correction".
  */
 export function typeStates(ctx: PageContext, markup: string, issuesByType: Record<string, string[]> = {}): TypeState[] {
@@ -76,7 +76,7 @@ export function typeStates(ctx: PageContext, markup: string, issuesByType: Recor
   const seen = new Set<string>();
   const roles = [...rec.primary.map((t) => [t, 'primary'] as const), ...rec.supporting.map((t) => [t, 'supporting'] as const)];
   for (const [t0, role] of roles) {
-    // Never recommend a less specific page type than the live markup already uses.
+    // Never recommend a less specific page type than the current schema already uses.
     const t = t0 === 'WebPage' && present.has('MedicalWebPage') ? 'MedicalWebPage' : t0;
     if (seen.has(t)) continue; seen.add(t);
     const why = whyFor(t, ctx);
@@ -97,15 +97,15 @@ export function typeStates(ctx: PageContext, markup: string, issuesByType: Recor
       // Visible label content (ISI, indication, contraindications) with no approved value yet: show the gap, never fill it.
       const gatedEv = Object.entries(ctx.evidence).some(([k, e]) => k.startsWith(`${t}.`) && e.source === 'detected');
       if (gatedEv || (role === 'primary' && t === 'MedicalTherapy'))
-        out.push({ type: t, role, why, state: 'Missing · needs MLR approval', current: `Not in the current markup. Values stay empty until MLR approves the source text.` });
+        out.push({ type: t, role, why, state: 'Missing · needs MLR approval', current: `Not in the current schema. Values stay empty until MLR approves the source text.` });
       continue;
     }
-    out.push({ type: t, role, why, state: 'Missing · recommended', current: markup.trim() ? 'Not in the current markup.' : 'No structured data on this page.' });
+    out.push({ type: t, role, why, state: 'Missing · recommended', current: markup.trim() ? 'Not in the current schema.' : 'No structured data on this page.' });
   }
   const rxPage = RX_PAGE_TYPES.has(ctx.pageType);
   for (const t of present) {
     if (seen.has(t) || !nodes.some((n) => typesOf(n)[0] === t && Object.keys(n).some((k) => !k.startsWith('@')))) continue;
-    if ((t === 'Product' || t === 'Offer') && rxPage) out.push({ type: t, role: 'present', why: 'Prescription medicines are not retail products.', state: 'Present · not recommended', current: `${t} markup on a prescription-medicine page.` });
+    if ((t === 'Product' || t === 'Offer') && rxPage) out.push({ type: t, role: 'present', why: 'Prescription medicines are not retail products.', state: 'Present · not recommended', current: `${t} schema on a prescription-medicine page.` });
     else if (t === 'Substance' && seen.has('Drug')) continue;
     else out.push({ type: t, role: 'present', why: '', state: 'Present · valid', current: `${t} is present (not in the recommended set for ${ctx.pageType} pages).` });
   }
@@ -124,8 +124,8 @@ function missingTitle(t: string, ctx: PageContext): string {
     case 'Organization': return `No Organization entity${ctx.evidence['Organization.name'] ? ` for ${ctx.evidence['Organization.name'].value}` : ''}`;
     case 'WebSite': return 'No WebSite entity';
     case 'BreadcrumbList': return 'No BreadcrumbList for the visible breadcrumb trail';
-    case 'FAQPage': return 'Visible FAQ has no FAQPage markup';
-    case 'MedicalTherapy': return 'Safety and indication content is visible but not in markup (MedicalTherapy, needs MLR approval)';
+    case 'FAQPage': return 'Visible FAQ has no FAQPage schema';
+    case 'MedicalTherapy': return 'Safety and indication content is visible but not in the schema (MedicalTherapy, needs MLR approval)';
     case 'DigitalDocument': return `No DigitalDocument for the linked ${ctx.evidence['DigitalDocument.name']?.value ?? 'label document'}`;
     case 'ContactPoint': return 'Adverse event reporting line is not on the Organization (ContactPoint)';
     case 'Service': return `No Service entity for the programme${ctx.evidence['Service.name'] ? ` ${ctx.evidence['Service.name'].value}` : ''}`;
@@ -134,7 +134,7 @@ function missingTitle(t: string, ctx: PageContext): string {
 }
 
 /**
- * Page-level findings that the markup validator cannot produce on its own: a page with no structured data,
+ * Page-level findings that the schema validator cannot produce on its own: a page with no structured data,
  * and one finding per missing recommended type (with the page evidence that justifies it).
  * `siteScope`: false on pages where site-wide types (Organization, WebSite) are judged on the homepage instead.
  */

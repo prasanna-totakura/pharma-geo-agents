@@ -88,7 +88,7 @@ export async function workbook(auditId: string): Promise<Buffer> {
   for (const p of s.pages) pg.addRow([p.url, p.pageType, p.audience, p.status, p.health?.pct ?? '', p.score ?? '', p.present.join(', '), p.missing.join(', '), ...p.counts].map((v) => (typeof v === 'number' ? v : txt(v))));
   const fs = sheet('Findings', [['URL', 50], ['Severity', 10], ['Layer', 22], ['Rule', 18], ['Finding', 70], ['Path', 30], ['Why', 60], ['Decision', 20]]);
   for (const f of s.findings.filter((x) => x.severity !== 'info' || x.layer === 'pharma')) fs.addRow([s.pages.find((p) => p.id === f.pageId)?.url, SEVERITY_LABEL[f.severity as Severity], LAYER_LABEL[f.layer as Layer], f.rule, f.message, f.path, f.why, STATE[f.state] ?? f.state].map(txt));
-  const hs = sheet('Schema health', [['URL', 50], ['Property', 34], ['Expected (evidence)', 60], ['Evidence source', 30], ['Found in markup', 40], ['State', 10]]);
+  const hs = sheet('Schema health', [['URL', 50], ['Property', 34], ['Expected (evidence)', 60], ['Evidence source', 30], ['Found in the schema', 40], ['State', 10]]);
   for (const p of s.pages) for (const r of p.health?.rows ?? []) hs.addRow([p.url, `${r.type}.${r.prop}`, r.value, r.source, r.found, r.state].map(txt));
   const gq = sheet('MLR queue', [['URL', 50], ['Property', 30], ['Value found on page', 80], ['Source section', 30], ['Status', 18]]);
   for (const p of s.pages) for (const g of p.gated) gq.addRow([p.url, g.key, g.value, g.section ?? '', g.source === 'approved' ? 'MLR approved' : 'Approval required'].map(txt));

@@ -30,11 +30,11 @@ const VS: Record<string, [string, string, string]> = {
 };
 const TAG: Record<TypeState['state'], string> = { 'Missing · recommended': 'new', 'Missing · needs MLR approval': 'rec', 'Present · valid': 'ex', 'Present · needs correction': 'fix', 'Present · not recommended': 'no' };
 const STATE_DEF: Record<TypeState['state'], string> = {
-  'Missing · recommended': 'The page content supports this type, but the current markup does not include it.',
+  'Missing · recommended': 'The page content supports this type, but the current schema does not include it.',
   'Missing · needs MLR approval': 'The page shows label content (safety, indication, contraindications) for this type. Its medical values stay empty until MLR approves the source text.',
-  'Present · valid': 'This type is already in the live markup and passes checks.',
-  'Present · needs correction': 'This type is in the live markup but has errors or gaps to correct.',
-  'Present · not recommended': 'This type is in the live markup but should not be used on this page.',
+  'Present · valid': 'This type is already in the current schema and passes checks.',
+  'Present · needs correction': 'This type is in the current schema but has errors or gaps to correct.',
+  'Present · not recommended': 'This type is in the current schema but should not be used on this page.',
 };
 const pretty = (s: string) => { if (!s.trim()) return ''; try { return JSON.stringify(JSON.parse(s), null, 2); } catch { return s; } };
 const pathOf = (u: string) => { try { const x = new URL(u); return x.pathname + x.hash; } catch { return u; } };
@@ -175,7 +175,7 @@ export function GeneratorClient() {
       </details>
       {busy && <div className="warnbox">{busy}</div>}
       {err && <div className="errbox">{err}</div>}
-      {!pageId && !busy && <div className="card"><p className="muted">{q.get('type') ? <>Choose a page to build <b className="mono">{q.get('type')}</b> markup for. Values come only from that page or the approved brand profile.</> : 'Crawl a page, or choose one analysed in a project, to generate evidence-backed JSON-LD.'}</p>
+      {!pageId && !busy && <div className="card"><p className="muted">{q.get('type') ? <>Choose a page to build <b className="mono">{q.get('type')}</b> schema for. Values come only from that page or the approved brand profile.</> : 'Crawl a page, or choose one analysed in a project, to generate evidence-backed JSON-LD.'}</p>
         {pages.length > 0 && <select className="i" defaultValue="" onChange={(e) => e.target.value && router.push(`/generator?page=${e.target.value}${q.get('type') ? `&type=${encodeURIComponent(q.get('type')!)}` : ''}`)}><option value="">Choose an analysed page…</option>{pages.map((p) => <option key={p.id} value={p.id}>{p.auditName} · {pathOf(p.url)} · {p.pageType}</option>)}</select>}</div>}
       {d && types && (
         <div className="gen">
@@ -206,9 +206,9 @@ export function GeneratorClient() {
                   {s.state === 'Present · not recommended' ? <span style={{ width: 16 }} /> : <input type="checkbox" aria-label={`Include ${s.type}`} checked={types.includes(s.type)} onChange={() => toggle(s.type)} />}
                   <div className="g">
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}><button type="button" className="lnk mono" style={{ fontSize: 13.5 }} onClick={() => pickType(s.type)}>{s.type}</button>
-                      <span className="small muted">{s.role === 'primary' ? 'Primary' : s.role === 'supporting' ? 'Supporting' : 'In live markup'}</span>
+                      <span className="small muted">{s.role === 'primary' ? 'Primary' : s.role === 'supporting' ? 'Supporting' : 'In current schema'}</span>
                       <span className={`tag ${TAG[s.state]}`} title={STATE_DEF[s.state]}>{s.state}</span></div>
-                    {s.why && <div><b>Why recommended:</b> {s.why}</div>}<div><b>Current markup:</b> {s.current}</div>
+                    {s.why && <div><b>Why recommended:</b> {s.why}</div>}<div><b>Current schema:</b> {s.current}</div>
                   </div>
                 </div>))}
             </div>
@@ -249,17 +249,17 @@ export function GeneratorClient() {
                 <button className="btn sm" onClick={() => setRawEdit(rawEdit == null ? json : null)}>{rawEdit == null ? 'Edit JSON-LD' : 'Cancel editing'}</button>
                 <button className="btn sm" onClick={() => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([json], { type: 'application/ld+json' })); a.download = 'schema.jsonld'; a.click(); }}><Icon name="dl" />Download</button>
               </div></div>
-            <div className="chgkey"><span><i className="k-new" />Not in the live markup</span><span><i className="k-usr" />Edited by you</span></div>
+            <div className="chgkey"><span><i className="k-new" />Not in the current schema</span><span><i className="k-usr" />Edited by you</span></div>
             {rawEdit != null ? <textarea className="i code" style={{ minHeight: 380, width: '100%', fontFamily: 'var(--mono)', fontSize: 12.5 }} value={rawEdit} onChange={(e) => setRawEdit(e.target.value)} aria-label="Edit JSON-LD" />
               : <pre className="code" id="out" style={{ padding: '10px 0', maxHeight: 520, overflow: 'auto' }}>{json.split('\n').map((l, i) => <div key={i} className={`ln ${marks[i] ?? ''}`}><i>{i + 1}</i><span>{l}</span></div>)}</pre>}
 
             <h3 style={{ marginTop: 16 }}>Schema health if published</h3>
             <p style={{ margin: '4px 0' }}><b style={{ fontSize: 26 }}>{d.health ? `${d.health.pct}%` : '–'}</b>{' '}
-              <span className="small muted">Live markup now: {d.liveHealth ? `${d.liveHealth.pct}%` : live ? '–' : 'no structured data'}</span>{' '}
+              <span className="small muted">Current schema now: {d.liveHealth ? `${d.liveHealth.pct}%` : live ? '–' : 'no structured data'}</span>{' '}
               {d.health && <HowCalculated page={d.health} path={pathOf(d.page.url)} />}</p>
             <p className="small muted">Correct ÷ expected properties for this page. The diagnostic score below is separate.</p>
 
-            <h3 style={{ marginTop: 16 }}>Changes vs live markup</h3>
+            <h3 style={{ marginTop: 16 }}>Changes vs current schema</h3>
             {!live ? <p className="small muted">The live page has no JSON-LD, so everything in the preview is new.</p> : <><DeltaList d={delta} />
               <button type="button" className="lnk" onClick={() => setShowLive(!showLive)}>{showLive ? 'Hide' : 'Show'} live JSON-LD{d.page.ldBlocks > 1 ? ` (${d.page.ldBlocks} blocks combined)` : ''}</button>
               {showLive && <pre className="code" style={{ padding: 12, whiteSpace: 'pre-wrap', wordBreak: 'break-word', maxHeight: 320, overflow: 'auto' }}>{live}</pre>}</>}
@@ -334,7 +334,7 @@ function TypePicker({ states, value, onPick }: { states: TypeState[]; value: str
           {rec.length > 0 && <div className="cb-grp star">Recommended for this page<span>{rec.length}</span></div>}
           {rec.map((s) => <div key={s.type} className={`cb-opt ${value === s.type ? 'sel' : ''}`} onClick={() => pick(s.type)} role="option" aria-selected={value === s.type}>
             <span className="ck">✓</span><b>{s.type}</b><span className="tags"><span className={`tag ${TAG[s.state]}`}>{s.state}</span></span><span className="why">{s.why}</span></div>)}
-          {cur.length > 0 && <div className="cb-grp">Also in the current markup<span>{cur.length}</span></div>}
+          {cur.length > 0 && <div className="cb-grp">Also in the current schema<span>{cur.length}</span></div>}
           {cur.map((s) => <div key={s.type} className={`cb-opt ${value === s.type ? 'sel' : ''}`} onClick={() => pick(s.type)} role="option" aria-selected={value === s.type}>
             <span className="ck">✓</span><b>{s.type}</b><span className="tags"><span className={`tag ${TAG[s.state]}`}>{s.state}</span></span><span className="d">{s.current}</span></div>)}
           {repo.length > 0 && <div className="cb-grp">Pharma Schema Repository<span>{repo.length}</span></div>}
@@ -361,8 +361,8 @@ function Purpose({ t, st, pageType, rows, onClear }: { t: string; st?: TypeState
       <div className="pt"><b>{t}</b>{st && <span className={`tag ${TAG[st.state]}`}>{st.state}</span>}</div>
       <dl className="why">
         {st && <><dt>Status</dt><dd>{STATE_DEF[st.state]}</dd></>}
-        {st && st.role !== 'present' ? <><dt>Why recommended</dt><dd>{st.why}</dd><dt>Current markup</dt><dd>{st.current}</dd></>
-          : st ? <><dt>Current markup</dt><dd>{st.current}</dd></> : <><dt>Relevance</dt><dd>Not recommended for this {pageType.toLowerCase()}. Use only if the page has visible, approved content for it.</dd></>}
+        {st && st.role !== 'present' ? <><dt>Why recommended</dt><dd>{st.why}</dd><dt>Current schema</dt><dd>{st.current}</dd></>
+          : st ? <><dt>Current schema</dt><dd>{st.current}</dd></> : <><dt>Relevance</dt><dd>Not recommended for this {pageType.toLowerCase()}. Use only if the page has visible, approved content for it.</dd></>}
         <dt>Search features</dt><dd>{g ? `Google ${g.feature}${g.note ? `. ${g.note}` : ''}` : 'No Google rich result; valid Schema.org vocabulary.'}</dd>
         <dt>Repository rule</dt><dd>{grp ? <>{GUIDANCE[t] ?? 'Listed in the Pharma Schema Repository.'} <span className="muted">({grp[1]})</span></> : <span className="high">Not in the Pharma Schema Repository, so no approved guidance or required properties exist. Use only for visible, approved content.</span>}</dd>
       </dl>

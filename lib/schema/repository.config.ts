@@ -76,7 +76,7 @@ export const DISEASE_RE = /\b(blood pressure|hypertension|diabetes|cancer|heart 
 /** Condition names used to detect condition pages and MedicalCondition evidence (titles, URLs, headings). */
 export const CONDITION_RE = /\b(high (?:bad )?(?:ldl[- ]?c? )?cholesterol|(?:high )?ldl[- ]?c(?:holesterol)?|hyperlipidemia|hypercholesterolemia|(?:high )?blood pressure|hypertension|(?:type [12] )?diabetes|heart failure|atrial fibrillation|obesity|alzheimer'?s(?: disease)?|asthma|copd|psoriasis|(?:rheumatoid |psoriatic )?arthritis|crohn'?s disease|ulcerative colitis|multiple sclerosis|migraine|depression|schizophrenia|hiv|hepatitis [bc]|melanoma|(?:non-small cell |small cell )?lung cancer|(?:triple-negative )?breast cancer|(?:urothelial |bladder |non-muscle invasive bladder )cancer|bladder cancer|(?:colorectal|gastric|cervical|endometrial|esophageal|head and neck|kidney|liver|ovarian|prostate|renal cell|skin) cancer|(?:hodgkin|non-hodgkin) lymphoma|lymphoma|leukemia|myeloma|carcinoma|primary biliary cholangitis|primary sclerosing cholangitis|\bpbc\b|nonalcoholic steatohepatitis|\bnash\b|\bmash\b|chronic kidney disease|atopic dermatitis|hemophilia [ab]?|sickle cell disease|cystic fibrosis|spinal muscular atrophy)\b/i;
 
-/** Page types where Product/Offer markup is a critical pharma finding (prescription-medicine pages). */
+/** Page types where Product/Offer schema is a critical pharma finding (prescription-medicine pages). */
 export const RX_PAGE_TYPES = new Set(['Branded medicine', 'Prescribing information', 'Safety information', 'HCP resource', 'Savings / access']);
 
 /** Google rich-result eligibility: reported separately, never part of the diagnostic score. */
@@ -88,8 +88,8 @@ export const GOOGLE: Record<string, { feature: string; required: readonly string
   BreadcrumbList: { feature: 'Breadcrumb', required: ['itemListElement'], recommended: [] },
   FAQPage: { feature: 'FAQ (restricted)', required: ['mainEntity'], recommended: [], note: 'Shown only for well-known, authoritative government and health websites.' },
   Organization: { feature: 'Organization', required: [], recommended: ['logo', 'url', 'name', 'sameAs'] },
-  Product: { feature: 'Product snippets', required: ['name'], recommended: ['offers', 'review', 'aggregateRating'], note: 'Prescription medicines are not appropriate for commercial product markup.' },
-  WebSite: { feature: 'Site name', required: ['name', 'url'], recommended: ['alternateName'], note: 'Google reads the site name from WebSite markup on the homepage.' },
+  Product: { feature: 'Product snippets', required: ['name'], recommended: ['offers', 'review', 'aggregateRating'], note: 'Prescription medicines are not appropriate for commercial product schema.' },
+  WebSite: { feature: 'Site name', required: ['name', 'url'], recommended: ['alternateName'], note: 'Google reads the site name from WebSite schema on the homepage.' },
   HowTo: { feature: 'HowTo (retired)', required: [], recommended: [], note: 'Google no longer shows HowTo rich results.' },
 };
 export const NO_GOOGLE_FEATURE_RE = /^(Drug|Medical|DrugStrength|DrugClass|DrugCost|Hospital|Physician)/;
@@ -160,7 +160,7 @@ export const GUIDANCE: Record<string, string> = {
 
 /** Library guardrails and rules the validator enforces: [library reference, validator rule, check, severity here]. */
 export const LIBRARY_RULES: ReadonlyArray<readonly [string, string, string, string]> = [
-  ['R1 · RULE-VISIBLE-PARITY', 'text-not-visible', 'Every value in markup must be visible on the page.', 'Medium (Critical for medical statements: off-label)'],
+  ['R1 · RULE-VISIBLE-PARITY', 'text-not-visible', 'Every value in the schema must be visible on the page.', 'Medium (Critical for medical statements: off-label)'],
   ['R2 · RULE-FAIR-BALANCE', 'fair-balance', 'A node carrying benefit (indication) needs risk (warning, contraindication or adverse outcome) on the same page.', 'Critical (blocks)'],
   ['R4 · RULE-NO-PRODUCT', 'unbranded-drug', 'No Drug node on an unbranded disease page (no brand visible).', 'Critical (blocks)'],
   ['R6 · RULE-NO-RATING-RX', 'rx-rating', 'No Review or AggregateRating on a prescription Drug.', 'Critical (blocks)'],

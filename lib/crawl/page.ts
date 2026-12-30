@@ -1,5 +1,5 @@
 // Crawl one page: Python fetches and extracts (crawler/__main__.py "page"); classification, evidence and
-// existing markup stay here. No DB access here.
+// current schema stay here. No DB access here.
 import { config } from '../config';
 import { callPython, normUrl } from './python';
 import { pyOpts, type FetchOptions } from './fetch';
@@ -24,6 +24,7 @@ export async function crawlPage(url: string, origin: string, profile: Profile, o
   if (!r.ok) return { ok: false, reason: r.reason, skipped: r.skipped };
   const finalUrl = normUrl(r.finalUrl) || r.finalUrl;
   const x = normaliseExtracted(r.extracted);
+  if (x.noindex) return { ok: false, reason: 'Page set to noindex (robots meta tag); excluded.', skipped: true };
   const c = classify(finalUrl, x, profile.brand);
   const evidence = detectEvidence(finalUrl, origin, x, c.pageType, c.audience, profile);
   return {

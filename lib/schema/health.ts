@@ -10,7 +10,7 @@ export type HealthState = 'correct' | 'wrong' | 'missing';
 export type Expected = { key: string; type: string; prop: string; value: string; source: string; site: boolean; list?: string[] };
 export type HealthRow = Expected & { state: HealthState; found: string; why?: string };
 /** Bumped when stored page health/findings change shape; older audits are recomputed on first view. */
-export const HEALTH_VERSION = 2;
+export const HEALTH_VERSION = 3;
 export type Health = { v?: number; rows: HealthRow[]; expected: number; present: number; correct: number; wrong: number; missing: number; pct: number; coverage: number; accuracy: number | null; broken: boolean };
 
 /** Expected = recommended types' properties that have content on the page or in the approved profile. */
@@ -65,8 +65,8 @@ export function healthOf(ctx: PageContext, markup: string): Health {
       const hidden = qs.filter((q) => !vis.has(nrm(q)));
       const absent = e.list.filter((q) => !qs.map(nrm).includes(nrm(q)));
       return hidden.length || absent.length
-        ? { ...e, state: 'wrong', found: `${qs.length} questions in markup`, why: [hidden.length && `${hidden.length} not visible on the page`, absent.length && `${absent.length} visible question(s) missing`].filter(Boolean).join('; ') }
-        : { ...e, state: 'correct', found: `${qs.length} questions in markup` };
+        ? { ...e, state: 'wrong', found: `${qs.length} questions in the schema`, why: [hidden.length && `${hidden.length} not visible on the page`, absent.length && `${absent.length} visible question(s) missing`].filter(Boolean).join('; ') }
+        : { ...e, state: 'correct', found: `${qs.length} questions in the schema` };
     }
     const cand = nodes.filter((n) => typeOk(n, e.type) && n[e.prop] != null);
     if (!cand.length) return { ...e, state: 'missing', found: '' };

@@ -16,6 +16,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const open = await db.select({ id: schema.findings.id }).from(schema.findings).where(and(eq(schema.findings.auditId, id), eq(schema.findings.state, 'open'), ne(schema.findings.severity, 'info')));
   if (open.length && !body?.confirmOpen) return NextResponse.json({ error: `${open.length} finding(s) have no decision yet.`, open: open.length }, { status: 409 });
   await db.update(schema.audits).set({ status: 'complete', completedAt: new Date(), updatedAt: new Date() }).where(eq(schema.audits.id, id));
-  await logEvent(id, `Audit completed${open.length ? ` with ${open.length} undecided finding(s) carried forward` : ''}. Human review required before any markup is published.`);
+  await logEvent(id, `Audit completed${open.length ? ` with ${open.length} undecided finding(s) carried forward` : ''}. Human review required before any schema is published.`);
   return NextResponse.json({ ok: true });
 }

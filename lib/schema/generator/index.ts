@@ -210,9 +210,9 @@ export function generate(ctx: PageContext, opts: { types?: string[]; edits?: Rec
   let types = opts.types ?? [...new Set([...rec.primary, ...rec.supporting])];
   // In context: always add a page node, WebSite and Organization; BreadcrumbList only with a visible trail.
   const liveTypes = new Set<string>();
-  try { if (opts.existingJsonld) nodesOf(JSON.parse(opts.existingJsonld)).forEach(({ n }) => typesOf(n).forEach((t) => liveTypes.add(t))); } catch { /* broken live markup */ }
+  try { if (opts.existingJsonld) nodesOf(JSON.parse(opts.existingJsonld)).forEach(({ n }) => typesOf(n).forEach((t) => liveTypes.add(t))); } catch { /* broken current schema */ }
   if (!types.some(isPageType)) types = [ctx.audience === 'General' && !liveTypes.has('MedicalWebPage') ? (ctx.pageType === 'About' ? 'AboutPage' : 'WebPage') : 'MedicalWebPage', ...types];
-  // Never generate a less specific page type than the live markup (e.g. WebPage where MedicalWebPage is live).
+  // Never generate a less specific page type than the current schema (e.g. WebPage where MedicalWebPage is live).
   if (liveTypes.has('MedicalWebPage') && types.includes('WebPage') && !types.includes('MedicalWebPage')) types = types.map((t) => (t === 'WebPage' ? 'MedicalWebPage' : t));
   for (const t of ['WebSite', 'Organization']) if (!types.includes(t)) types.push(t);
   if (!types.includes('BreadcrumbList') && ctx.crumbs.length >= 2 && new URL(ctx.url).pathname.replace(/\/$/, '') !== '') types.push('BreadcrumbList');
@@ -226,14 +226,14 @@ export function generate(ctx: PageContext, opts: { types?: string[]; edits?: Rec
     return { type: t, props: requiredFor(t).filter((p) => n[p] == null && !(p === 'itemListElement' && t !== 'BreadcrumbList')) };
   }).filter((m) => m.props.length);
 
-  // Recommendation labels against the live markup.
+  // Recommendation labels against the current schema.
   const live = liveTypes;
   const recommendations: Recommendation[] = [
     ...rec.primary.map((type) => ({ type, role: 'primary' as const })), ...rec.supporting.map((type) => ({ type, role: 'supporting' as const })),
   ].map((r) => ({ ...r, label: live.has(r.type) ? 'Present · valid' : 'Missing · recommended' }));
   const notRecommended = [...live].filter((t) => t === 'Product' || t === 'Offer');
   const breadcrumbNote = ctx.crumbs.length >= 2 || new URL(ctx.url).pathname.replace(/\/$/, '') === '' ? null
-    : 'BreadcrumbList not generated: the page shows no visible breadcrumb trail. Breadcrumb markup must describe a trail that users can see.';
+    : 'BreadcrumbList not generated: the page shows no visible breadcrumb trail. Breadcrumb schema must describe a trail that users can see.';
 
   return {
     json: JSON.stringify(out, null, 2), graph, types, rows, missingRequired, notRecommended, recommendations, breadcrumbNote,

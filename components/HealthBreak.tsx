@@ -16,7 +16,7 @@ function Top({ h }: { h: { pct: number | null; correct: number; expected: number
     <>
       <div className="hform"><div><b>{h.expected ? `${h.pct}%` : '–'}</b><span>Schema health</span></div><div className="eq">= <b>{h.correct}</b> correct properties ÷ <b>{h.expected}</b> expected properties</div></div>
       <div className="hparts">
-        <div><b>{coverage == null ? '–' : `${coverage}%`}</b>Coverage<span>{h.present} of {h.expected} expected properties are in the markup (the rest are missing)</span></div>
+        <div><b>{coverage == null ? '–' : `${coverage}%`}</b>Coverage<span>{h.present} of {h.expected} expected properties are in the schema (the rest are missing)</span></div>
         <div><b>{accuracy == null ? '–' : `${accuracy}%`}</b>Accuracy<span>{h.correct} of {h.present} marked-up properties match what the page shows</span></div>
       </div>
     </>
@@ -29,7 +29,7 @@ function Notes({ site }: { site?: boolean }) {
       <li>Medical properties that need approval (dose, warnings, indication) are counted only when an approved source exists.</li>
       {site && <li>Company and website details (Organization, WebSite) are counted once for the whole website, not once per page.</li>}
       <li>Compliance problems such as unapproved claims are not part of the score. They set the page to <b>Blocked</b> until they are removed.</li>
-      <li>The diagnostic score shown by the validator is a separate, weighted check of the markup; it is not schema health.</li>
+      <li>The diagnostic score shown by the validator is a separate, weighted check of the schema; it is not schema health.</li>
     </ul>
   );
 }
@@ -39,11 +39,11 @@ export function PageHealthTable({ h }: { h: Health | null }) {
   return (
     <>
       <Top h={h} />
-      <div className="tw"><table><thead><tr><th>Property</th><th>What the page shows</th><th>What the markup says</th><th>Status</th></tr></thead><tbody>
+      <div className="tw"><table><thead><tr><th>Property</th><th>What the page shows</th><th>What the schema says</th><th>Status</th></tr></thead><tbody>
         {h.rows.map((r) => (
           <tr key={r.key}><td className="mono small">{r.key}{r.site && <span className="tag cat" style={{ marginLeft: 6 }}>site</span>}</td>
             <td className="small">{r.value}<div className="faint mono" style={{ fontSize: 11 }}>{r.source}</div></td>
-            <td className="small">{r.found || <span className="faint">Not in markup</span>}{r.why && <div className="critical" style={{ fontSize: 12 }}>{r.why}</div>}</td>
+            <td className="small">{r.found || <span className="faint">Not in the schema</span>}{r.why && <div className="critical" style={{ fontSize: 12 }}>{r.why}</div>}</td>
             <td><span className={`pill ${HST[r.state][0]}`}>{HST[r.state][1]}</span></td></tr>))}
       </tbody></table></div>
       <Notes />

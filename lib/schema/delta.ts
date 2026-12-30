@@ -1,4 +1,4 @@
-// What differs from the live markup (final UI markupDelta / lineDiff). Pure.
+// What differs from the current schema (final UI markupDelta / lineDiff). Pure.
 import { topNodes, typesOf, type JsonObj } from './jsonld';
 import { isPageType } from './repository.config';
 

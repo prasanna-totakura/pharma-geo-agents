@@ -6,7 +6,7 @@ import { listAudits } from '@/lib/audit/list';
 
 const Body = z.object({
   name: z.string().max(120).optional(),
-  mode: z.enum(['single', 'list', 'domain']),
+  mode: z.enum(['single', 'list', 'domain', 'sitemap']),
   startUrl: z.string().min(4).max(2000),
   urls: z.array(z.string().max(2000)).max(50, 'Enter no more than 50 URLs.').optional(),
   draft: z.boolean().optional(),

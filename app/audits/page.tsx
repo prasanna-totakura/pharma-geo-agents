@@ -12,7 +12,7 @@ const FILTERS: [string, string, (a: AuditRow) => boolean][] = [
   ['done', 'Completed', (a) => a.status === 'complete'],
   ['failed', 'Failed', (a) => a.status === 'failed'],
 ];
-const scope = (a: AuditRow) => (a.mode === 'single' ? 'Single page' : a.mode === 'list' ? 'URL list' : `Full domain · up to ${a.pageLimit} pages`);
+const scope = (a: AuditRow) => (a.mode === 'single' ? 'Single Page' : a.mode === 'list' ? 'URL List' : `${a.mode === 'sitemap' ? 'Sitemap' : 'Full Domain'} · up to ${a.pageLimit} pages`);
 const fmt = (s: string) => new Date(s).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 type M = { health: number | null; bySeverity: { critical: number; high: number }; keyTypeCoverage: number | null; opportunities: number; pages: number };
 
