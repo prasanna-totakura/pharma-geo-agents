@@ -1,6 +1,7 @@
 'use client';
 // Audit workspace (final UI `work()`): header actions, 4-step stepper, run card, KPIs, Pages / Findings review /
 // GEO readiness / Decisions, page drawer (Issues · Schema health · Markup · Evidence), setup and activity log.
+import { OWNER_LABEL, ownerOf } from '@/lib/schema/severity';
 import { recommendation } from '@/lib/schema/messages';
 import RULES from '@/config/rules.json';
 import Link from 'next/link';
@@ -140,7 +141,11 @@ export default function AuditClient({ id }: { id: string }) {
     validated ? `${s.pages.length} of ${s.pages.length} pages` : failed ? 'No pages to validate' : 'Not started',
     validated ? `${m.decided} of ${m.decidable} decisions` : 'Not started'];
   const pct = s.urls.length ? Math.round(((done + excluded) / s.urls.length) * 100) : 0;
-  const mlrF = findings.filter(needsMLR), techF = findings.filter((f: any) => !needsMLR(f));
+  // Part E routing: Restricted values → MLR; other Blocked → Not exportable; the rest → SEO (technical fix).
+  const ownerF = (f: any) => ownerOf({ severity: f.severity, category: f.category, state: f.state });
+  const mlrF = findings.filter((f: any) => ownerF(f) === 'mlr');
+  const neF = findings.filter((f: any) => !mlrF.includes(f) && ownerF(f) === 'not_exportable');
+  const techF = findings.filter((f: any) => !mlrF.includes(f) && !neF.includes(f));
 
   const FindingRow = ({ f }: { f: any }) => {
     const pg = pageOf(f.pageId); const d = activeDecision(f.id);
@@ -154,6 +159,7 @@ export default function AuditClient({ id }: { id: string }) {
           {f.why && <div className="small muted">{f.why}</div>}
           {f.reason && <div className="small muted">{f.category && <span className="tag cat">{CATEGORY[f.category] ?? f.category}</span>} {f.reason}</div>}
           <div className="small rfw"><strong>Recommendation:</strong> {recommendedFix(f)}</div>
+          <div className="small"><strong>Who must act:</strong> {OWNER_LABEL[ownerOf({ severity: f.severity, category: f.category, state: f.state })]}</div>
         </div>
         <div className="acts">
           <span className={`pill ${STATE_PILL[f.state] ?? 'n'}`}>{STATE_LABEL[f.state] ?? f.state}</span>
@@ -258,7 +264,8 @@ export default function AuditClient({ id }: { id: string }) {
               </div>
               {!findings.length ? <div className="empty">No findings{sevFilter !== 'all' ? ' at this severity' : ''}.</div> : <>
                 {mlrF.length > 0 && <><h3 className="fgrp">Requires MLR approval <span>{mlrF.length}</span></h3>{mlrF.map((f: any) => <FindingRow key={f.id} f={f} />)}</>}
-                {techF.length > 0 && <><h3 className="fgrp">Technical review <span>{techF.length}</span></h3>{techF.map((f: any) => <FindingRow key={f.id} f={f} />)}</>}
+                {neF.length > 0 && <><h3 className="fgrp">Not exportable <span>{neF.length}</span></h3><p className="small muted">Blocked: these keep the page's schema out of every export until they are fixed and the page is re-checked.</p>{neF.map((f: any) => <FindingRow key={f.id} f={f} />)}</>}
+                {techF.length > 0 && <><h3 className="fgrp">Technical review – SEO / web team <span>{techF.length}</span></h3>{techF.map((f: any) => <FindingRow key={f.id} f={f} />)}</>}
               </>}
               <p className="small muted" style={{ marginTop: 12 }}>A decision is a review record. Findings resolve when a re-crawl no longer shows them.</p>
             </>)}
@@ -342,7 +349,7 @@ function PageDrawer({ p, tab, setTab, onClose, findings, editable, setType, appr
   const blocks = p.ldBlocks ?? 0;
   return (
     <Drawer onClose={onClose} title={<><h2 className="mono" style={{ overflowWrap: 'anywhere' }}>{p.path}</h2><div className="small muted" style={{ marginTop: 4 }}>{p.pageType} · {p.audience} · schema health {p.health ? `${p.health.pct}%` : 'not measured'} · <span className={`pill ${p.statusClass}`}>{p.status}</span></div></>}>
-      <div className="dtabs">{[['issues', `Issues (${open.length})`], ['score', 'Schema health'], ['schema', 'Markup'], ['evidence', 'Evidence']].map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>
+      <div className="dtabs">{[['issues', `Issues (${open.length})`], ['score', 'Schema health'], ['schema', 'Current schema'], ['evidence', 'Evidence']].map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>
       {tab === 'issues' && (
         <>
           <div className="row" style={{ alignItems: 'end', marginBottom: 12 }}>

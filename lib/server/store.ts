@@ -3,7 +3,10 @@ import { and, eq } from 'drizzle-orm';
 import { getDb, schema } from '@/lib/db';
 import type { CrawledPage } from '@/lib/crawl/page';
 import { validate } from '@/lib/schema/validator';
-import type { PageContext } from '@/lib/schema/types';
+import type { PageContext, Severity } from '@/lib/schema/types';
+import { libraryChecks } from '@/lib/schema/checker';
+import { ownerOf } from '@/lib/schema/severity';
+import type { SiteIssue } from '@/lib/schema/siteChecks';
 import { checkUrl } from '@/lib/crawl/guard';
 import { config } from '@/lib/config';
 import { coverageFindings } from '@/lib/schema/coverage';
@@ -52,21 +55,23 @@ export async function storePage(auditId: string, origin: string, p: CrawledPage,
     auditId, url: p.url, finalUrl: p.finalUrl, httpStatus: p.status, pageType: p.pageType, audience: p.audience,
     classifiedBy: llmNote ? 'llm' : 'rules', title: p.title, h1: p.h1, text: p.text.slice(0, 50_000), crumbs: p.crumbs, faq: p.faq,
     existingJsonld: p.existingJsonld, evidence: p.evidence, segments: p.segments.map(({ id, selector, text }) => ({ id, selector, text })),
-    geo: { classifyReason: p.classifyReason, llmNote: llmNote ?? null, h1Count: p.h1Count, ldBlocks: p.ldBlocks },
+    geo: { classifyReason: p.classifyReason, llmNote: llmNote ?? null, h1Count: p.h1Count, ldBlocks: p.ldBlocks, tagManager: !!p.tagManager },
   }).returning();
   await refreshFindings(row.id, ctxFromPage(p, origin, profile));
   return row;
 }
 
 /** Re-validate the page's current schema and replace its open findings (decisions on findings are kept by key). */
-export async function refreshFindings(pageId: string, ctx: PageContext) {
+export async function refreshFindings(pageId: string, ctx: PageContext, site: SiteIssue[] = []) {
   const db = await getDb();
   const [p] = await db.select().from(schema.pages).where(eq(schema.pages.id, pageId));
   const prev = await db.select().from(schema.findings).where(eq(schema.findings.pageId, pageId));
   const keep = new Map(prev.filter((f) => f.state !== 'open').map((f) => [f.key, f.state]));
   await db.delete(schema.findings).where(eq(schema.findings.pageId, pageId));
   const r = p.existingJsonld ? validate(p.existingJsonld, { ctx }) : null;
-  const rows: (typeof schema.findings.$inferInsert)[] = (r?.findings ?? []).filter((f) => (f.severity !== 'note' || f.layer === 'pharma') && !OWNED.has(f.rule)).map((f) => ({
+  // The library checks the checker adds (Part 27 anti-patterns), on the current schema too.
+  const extra = p.existingJsonld ? libraryChecks(p.existingJsonld, ctx) : [];
+  const rows: (typeof schema.findings.$inferInsert)[] = [...(r?.findings ?? []), ...extra].filter((f) => (f.severity !== 'note' || f.layer === 'pharma') && !OWNED.has(f.rule)).map((f) => ({
     auditId: p.auditId, pageId, key: f.id, rule: f.rule, severity: f.severity, layer: f.layer, message: f.message, path: f.path,
     why: f.why ?? null, fix: f.fix ?? null, category: f.category ?? VRULES[f.rule]?.category ?? null, reason: f.reason ?? null,
     state: keep.get(f.id) ?? (f.pending ? 'mlr_pending' : 'open'),
@@ -79,6 +84,12 @@ export async function refreshFindings(pageId: string, ctx: PageContext) {
     auditId: p.auditId, pageId, key: c.key, rule: c.rule, severity: c.severity, layer: c.layer, message: c.message, path: c.path,
     why: c.why, fix: null, category: c.category ?? null, reason: c.reason ?? null, state: keep.get(c.key) ?? c.state ?? 'open',
   });
+  for (const x of site) rows.push({
+    auditId: p.auditId, pageId, key: `site:${x.rule}`, rule: x.rule, severity: x.level, layer: 'crawl', message: x.message, path: 'Site',
+    why: `Library Part 27, ${x.antiPattern}.`, fix: null, category: null, reason: x.reason, state: keep.get(`site:${x.rule}`) ?? 'open',
+  });
+  // Who must act (Part E): Restricted → MLR, other Blocked → Not exportable, the rest → SEO.
+  for (const x of rows) x.owner = ownerOf({ severity: x.severity as Severity, category: x.category, state: x.state ?? 'open' });
   // A property that is Not allowed is reported once, by the rule categories (not also as "not a Schema.org property").
   const notAllowed = new Set(cov.filter((c) => c.rule === 'rule-not-allowed').map((c) => c.path.split('.').pop()));
   const final = rows.filter((x) => !(x.rule === 'prop-not-allowed' && notAllowed.has(String(x.path).split(' › ').pop())));

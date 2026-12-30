@@ -17,7 +17,7 @@ export type HealthRow = {
 };
 export type TierScore = { tier: Tier; weight: number; effWeight: number; expected: number; correct: number; wrong: number; missing: number; score: number | null };
 /** Bumped when stored page health/findings change shape; older audits are recomputed on first view. */
-export const HEALTH_VERSION = 6;
+export const HEALTH_VERSION = 7;
 export type Health = {
   v?: number; rows: HealthRow[]; tiers: TierScore[];
   /** Weighted score, 0–100 (null: nothing expected). */

@@ -25,6 +25,59 @@
     "labels": { "blocked": "Blocked", "high": "High", "medium": "Medium", "low": "Low", "note": "Note" }
   },
 
+  "checker": {
+    "note": "Part E. The checker re-checks every generated block independently of the generator (maker). Only Blocked issues that can be removed are fixed automatically; anything else that is Blocked keeps the block out of the export.",
+    "steps": { "syntax": "JSON syntax", "vocabulary": "Schema.org vocabulary", "siteProfile": "Site profile (rule categories)", "visibleParity": "Visible parity", "libraryRules": "Library rules" },
+    "maxFixRounds": 3,
+    "owners": {
+      "seo": "SEO / web team – technical fix",
+      "mlr": "MLR review – Restricted value",
+      "not_exportable": "Not exportable – Blocked until fixed"
+    },
+    "parityIgnoreKeys": ["url", "sameAs", "image", "logo", "contentUrl", "encodingFormat", "inLanguage", "prescriptionStatus", "legalStatus", "audienceType", "contactType", "availableLanguage", "datePublished", "dateModified", "lastReviewed", "isProprietary", "areaServed"],
+    "placeholderPattern": "^(?:[0x\\-\\s]+|.*(?:x{3,}|tbd|tba|placeholder|lorem|sample id).*|1234[0-9-]*|nct0{8})$",
+    "identifierKeys": ["identifier", "codeValue", "rxcui", "ndc", "trialRegistration"],
+    "riskWords": "important safety information|safety information|side effects?|warnings?|contraindicat|do not (take|use)|serious|adverse",
+    "disclosureWords": "paid|compensated|sponsored|actual patient|patient ambassador|results may vary|individual results",
+    "markets": {
+      "United States": { "codes": ["US", "USA", "United States", "United States of America"], "languages": ["en", "es"] },
+      "United Kingdom": { "codes": ["GB", "UK", "United Kingdom", "Great Britain"], "languages": ["en"] },
+      "Germany": { "codes": ["DE", "DEU", "Germany", "Deutschland"], "languages": ["de"] }
+    },
+    "aiCrawlers": ["GPTBot", "OAI-SearchBot", "ChatGPT-User", "ClaudeBot", "Claude-SearchBot", "PerplexityBot", "Google-Extended", "CCBot", "Applebot-Extended", "Bingbot"],
+    "tagManagerPattern": "googletagmanager\\.com|gtm\\.js|tealium|adobedtm\\.com|assets\\.adobedtm|segment\\.com/analytics",
+    "antiPatterns": {
+      "note": "Library Part 27. 'check' names the rule or validator check that catches it; 'process' items are not machine-detectable and are listed for the review checklist.",
+      "X1": { "check": "prop-not-allowed / rule-not-allowed (Drug.indication)" },
+      "X2": { "check": "offlabel-link (RULE-ONLABEL)" },
+      "X3": { "check": "unbranded-drug (RULE-NO-PRODUCT)" },
+      "X4": { "check": "rx-rating (RULE-NO-RATING-RX)" },
+      "X5": { "check": "parity (RULE-VISIBLE-PARITY)" },
+      "X6": { "check": "fair-balance (RULE-FAIR-BALANCE)" },
+      "X7": { "check": "tag-manager-only (site level)" },
+      "X8": { "check": "prop-superseded (RULE-SUPERSEDED)" },
+      "X9": { "check": "prop-not-allowed (MedicalTrial.phase)" },
+      "X10": { "check": "pregnancy-category (Guardrail R8)" },
+      "X11": { "check": "rule-not-allowed (MedicalWebPage on a non-medical page)" },
+      "X12": { "process": "Do not promise FAQ or HowTo rich results to stakeholders: Google removed both. Process check, not machine-detectable." },
+      "X13": { "process": "sameAs must point to the same entity (molecule vs brand vs company). Process check, not machine-detectable." },
+      "X14": { "process": "Approved-use wording must match across schema, page, PI and press releases. Process check, not machine-detectable (only the page is crawled)." },
+      "X15": { "check": "market-scope (RULE-MARKET-SCOPE)" },
+      "X16": { "check": "ai-crawlers-blocked (site level, robots.txt)" },
+      "X17": { "check": "isi-hidden (RULE-FAIR-BALANCE)" },
+      "X18": { "check": "physician-individual (RULE-SUPERSEDED)" },
+      "X19": { "check": "identifier-placeholder (RULE-VISIBLE-PARITY)" },
+      "X20": { "check": "testimonial-disclosure (RULE-DISCLOSURE) / rx-rating" },
+      "X21": { "check": "rule-not-allowed (page node does not fit the page intent)" },
+      "X22": { "check": "generic-study (RULE-INTENT-FIT)" },
+      "X23": { "check": "id-redefined (RULE-ID-OWNERSHIP)" },
+      "X24": { "check": "off-label / offlabel-link (RULE-ONLABEL) on any public page" },
+      "X25": { "process": "One schema profile per market: each audit runs for one market. Process check, not machine-detectable." },
+      "X26": { "check": "fair-balance (RULE-FAIR-BALANCE) on a corporate page" },
+      "X27": { "process": "Hospitals, publishers and manufacturer medical sites are different site types: confirm the Site type on New audit. Process check, not machine-detectable." }
+    }
+  },
+
   "ruleText": {
     "note": "Short text for each rule ID, from docs/pharma-medical-schema-library.md (Part 1.2 guardrails, Part 4.4 rule table).",
     "RULE-VISIBLE-PARITY": "every schema value must be visible on the page",
@@ -41,6 +94,8 @@
     "RULE-ID-OWNERSHIP": "each item uses one @id, owned by the domain that owns it",
     "RULE-SUPERSEDED": "no superseded Schema.org terms",
     "Guardrail R1": "approved use, warnings, dose and similar values must come from approved label text",
+    "RULE-DISCLOSURE": "sponsored, funded or compensated content discloses it visibly",
+    "RULE-INTENT-FIT": "the page node matches the page intent, not just the site family",
     "Guardrail R8": "pregnancy text comes from the label's pregnancyWarning and breastfeedingWarning, not letter categories"
   },
 
@@ -64,7 +119,16 @@
     "id-conflict": { "rule": "RULE-ID-OWNERSHIP" },
     "id-duplicate": { "rule": "RULE-ID-OWNERSHIP" },
     "type-superseded": { "rule": "RULE-SUPERSEDED" },
-    "prop-superseded": { "rule": "RULE-SUPERSEDED" }
+    "prop-superseded": { "rule": "RULE-SUPERSEDED" },
+    "parity": { "rule": "RULE-VISIBLE-PARITY" },
+    "offlabel-link": { "rule": "RULE-ONLABEL" },
+    "market-scope": { "rule": "RULE-MARKET-SCOPE" },
+    "isi-hidden": { "rule": "RULE-FAIR-BALANCE" },
+    "physician-individual": { "rule": "RULE-SUPERSEDED" },
+    "identifier-placeholder": { "rule": "RULE-VISIBLE-PARITY" },
+    "testimonial-disclosure": { "rule": "RULE-DISCLOSURE" },
+    "generic-study": { "rule": "RULE-INTENT-FIT" },
+    "id-redefined": { "rule": "RULE-ID-OWNERSHIP" }
   },
 
   "pageGroups": {

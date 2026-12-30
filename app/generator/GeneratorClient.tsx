@@ -1,4 +1,5 @@
 'use client';
+import { CheckerCard, type Checked } from '@/components/Checker';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -15,7 +16,7 @@ import { HowCalculated } from '@/components/HealthBreak';
 import { Icon } from '@/components/Icon';
 
 type PageInfo = { id: string; url: string; title: string; pageType: string; audience: string; typeConfirmed: boolean; classifyReason: string; existingJsonld: string; auditId: string; ldBlocks: number };
-type Resp = { generated: GenerateResult; validation: ValidationResult; aiNote: string; llmEnabled: boolean; page: PageInfo; typeStates: TypeState[]; health: Health | null; liveHealth: Health | null; live: { blocked: boolean; findings: number } | null };
+type Resp = { generated: GenerateResult; validation: ValidationResult; aiNote: string; llmEnabled: boolean; page: PageInfo; typeStates: TypeState[]; health: Health | null; liveHealth: Health | null; live: { blocked: boolean; findings: number } | null; checked: Checked };
 type PageOpt = { id: string; url: string; pageType: string; auditId: string; auditName: string };
 type Version = { id: string; source: string; jsonld: string; score: number; blocked: boolean; createdAt: string };
 
@@ -247,7 +248,7 @@ export function GeneratorClient() {
               <div className="tools row">
                 <button className="btn sm" onClick={() => navigator.clipboard.writeText(json)}><Icon name="copy" />Copy</button>
                 <button className="btn sm" onClick={() => setRawEdit(rawEdit == null ? json : null)}>{rawEdit == null ? 'Edit JSON-LD' : 'Cancel editing'}</button>
-                <button className="btn sm" onClick={() => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([json], { type: 'application/ld+json' })); a.download = 'schema.jsonld'; a.click(); }}><Icon name="dl" />Download</button>
+                <button className="btn sm" disabled={!d.checked.exportable || rawEdit != null} title={d.checked.exportable ? '' : 'Not exportable until the checker passes'} onClick={() => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([json], { type: 'application/ld+json' })); a.download = 'schema.jsonld'; a.click(); }}><Icon name="dl" />Download</button>
               </div></div>
             <div className="chgkey"><span><i className="k-new" />Not in the current schema</span><span><i className="k-usr" />Edited by you</span></div>
             {rawEdit != null ? <textarea className="i code" style={{ minHeight: 380, width: '100%', fontFamily: 'var(--mono)', fontSize: 12.5 }} value={rawEdit} onChange={(e) => setRawEdit(e.target.value)} aria-label="Edit JSON-LD" />
@@ -266,6 +267,7 @@ export function GeneratorClient() {
 
             {d.generated.missingRequired.length > 0 && <div className="warnbox" style={{ marginTop: 12 }}><b>Still missing (not invented):</b> {d.generated.missingRequired.map((m) => `${m.type}: ${m.props.join(', ')}`).join('; ')}. Supply approved content to fill these.</div>}
             <details style={{ marginTop: 14 }}><summary style={{ cursor: 'pointer', fontWeight: 600 }}>Validation of the draft ({d.validation.blocked ? 'Blocked' : 'not blocked'})</summary><ScoreCard r={d.validation} /><FindingList findings={d.validation.findings} /></details>
+            <div style={{ marginTop: 14 }}><CheckerCard c={d.checked} /></div>
             <div className="note" style={{ marginTop: 12 }}><b>{d.generated.reviewNote}</b></div>
           </div>
         </div>

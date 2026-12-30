@@ -8,6 +8,8 @@ export type Extracted = {
   title: string; h1: string; h1Count: number; canonical: string; metaDescription: string; siteName: string; noindex: boolean;
   /** <html lang>, e.g. en-US (evidence for inLanguage). */
   lang?: string;
+  /** A tag manager script loads (library X7). */
+  tagManager?: boolean;
   /** Visible H1s (hidden modals and exit interstitials excluded). */
   h1s: string[];
   text: string; segments: Segment[];

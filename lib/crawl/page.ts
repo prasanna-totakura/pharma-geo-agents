@@ -14,6 +14,7 @@ export type CrawledPage = {
   title: string; h1: string; text: string; crumbs: Extracted['crumbs']; faq: Extracted['faq'];
   existingJsonld: string; evidence: Record<string, Evidence>; segments: Extracted['segments']; links: string[];
   detectedBrand?: string;
+  tagManager?: boolean;
 };
 export type CrawlOutcome = { ok: true; page: CrawledPage } | { ok: false; reason: string; skipped: boolean };
 
@@ -33,7 +34,7 @@ export async function crawlPage(url: string, origin: string, profile: Profile, o
       url, finalUrl: x.canonical && sameOrigin(x.canonical, origin) ? x.canonical : finalUrl, status: r.status,
       pageType: c.pageType, audience: c.audience, classifyReason: c.reason, h1Count: x.h1Count, ldBlocks: x.jsonld.length, title: x.title, h1: x.h1, text: x.text,
       crumbs: x.crumbs, faq: x.faq, existingJsonld: combineJsonld(x.jsonld), evidence, segments: x.segments,
-      links: x.links, detectedBrand: detectBrand(x)?.value,
+      links: x.links, detectedBrand: detectBrand(x)?.value, tagManager: !!x.tagManager,
     },
   };
 }

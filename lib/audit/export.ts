@@ -10,8 +10,13 @@ import { pageContext } from '@/lib/server/context';
 import { generate } from '@/lib/schema/generator';
 import { validate, REVIEW_NOTE } from '@/lib/schema/validator';
 import { LAYER_LABEL, SEVERITY_LABEL, type Layer, type Severity } from '@/lib/schema/types';
+import { checkDraft } from '@/lib/server/checked';
+import { OWNER_LABEL, ownerOf } from '@/lib/schema/severity';
+import type { Removed, TrailRow } from '@/lib/schema/checker';
 
-export type Draft = { pageId: string; url: string; pageType: string; source: 'saved version' | 'generated'; savedAt?: string; score: number | null; blocked: boolean; jsonld: string; gatedAwaitingApproval: string[] };
+export type Draft = { pageId: string; url: string; pageType: string; source: 'saved version' | 'generated'; savedAt?: string; score: number | null; blocked: boolean; jsonld: string; gatedAwaitingApproval: string[];
+  /** Part E: the checker passed; only exportable drafts are written to the export. */
+  exportable: boolean; notExportable: string[]; removed: Removed[]; trail: TrailRow[] };
 
 /** One draft per page: the latest saved version if there is one, else a fresh evidence-only generation. */
 export async function drafts(auditId: string): Promise<Draft[]> {
@@ -23,12 +28,16 @@ export async function drafts(auditId: string): Promise<Draft[]> {
     if (!ctx) continue;
     const [saved] = await db.select().from(schema.schemaVersions).where(eq(schema.schemaVersions.pageId, p.id)).orderBy(desc(schema.schemaVersions.createdAt)).limit(1);
     const g = generate(ctx, { existingJsonld: p.existingJsonld });
-    const jsonld = saved?.jsonld ?? g.json;
+    // Maker → checker: the checker re-checks the draft independently and removes only what is Blocked and removable.
+    const c = await checkDraft(p.id, ctx, saved?.jsonld ?? g.json, p.existingJsonld);
+    const jsonld = c.json;
     const v = validate(jsonld, { ctx });
     out.push({
       pageId: p.id, url: p.finalUrl, pageType: p.pageType, source: saved ? 'saved version' : 'generated', savedAt: saved?.createdAt?.toISOString(),
       score: healthOf(ctx, jsonld, { siteScope: await siteScopeOf(p.id) }).pct, blocked: v.blocked, jsonld,
-      gatedAwaitingApproval: g.rows.filter((r) => r.state === 'Approval required').map((r) => `${r.type}.${r.prop}`),
+      gatedAwaitingApproval: [...new Set([...g.rows.filter((r) => r.state === 'Approval required').map((r) => `${r.type}.${r.prop}`), ...c.removed.filter((r) => r.owner === 'mlr').map((r) => r.path)])],
+      exportable: c.check.exportable, removed: c.removed, trail: c.check.trail,
+      notExportable: c.check.issues.filter((i) => i.level === 'blocked').map((i) => i.reason || i.message),
     });
   }
   return out;
@@ -40,7 +49,10 @@ export async function jsonldExport(auditId: string) {
   return {
     audit: s.audit.name, exportedAt: new Date().toISOString(), status: 'DRAFT – not published',
     reviewNote: REVIEW_NOTE,
-    pages: d.map((x) => ({ url: x.url, pageType: x.pageType, source: x.source, schemaHealth: x.score, blocked: x.blocked, gatedAwaitingApproval: x.gatedAwaitingApproval, jsonld: JSON.parse(x.jsonld) })),
+    // Nothing is exported until the checker passes: a Blocked draft is listed under notExportable, without its JSON-LD.
+    pages: d.filter((x) => x.exportable).map((x) => ({ url: x.url, pageType: x.pageType, source: x.source, schemaHealth: x.score, gatedAwaitingApproval: x.gatedAwaitingApproval,
+      removedByChecker: x.removed, jsonld: JSON.parse(x.jsonld), auditTrail: x.trail })),
+    notExportable: d.filter((x) => !x.exportable).map((x) => ({ url: x.url, reasons: x.notExportable })),
   };
 }
 
@@ -54,10 +66,10 @@ const STATE: Record<string, string> = { open: 'No decision', confirmed: 'Confirm
 
 export async function findingsCsv(auditId: string) {
   const s = (await auditSummary(auditId))!;
-  const rows = [['Page URL', 'Page type', 'Page status', 'Schema health %', 'Blocked items', 'Severity', 'Layer', 'Rule', 'Finding', 'Path', 'Why it matters', 'Decision']];
+  const rows = [['Page URL', 'Page type', 'Page status', 'Schema health %', 'Blocked items', 'Severity', 'Layer', 'Rule', 'Finding', 'Path', 'Why it matters', 'Reason', 'Who must act', 'Decision']];
   for (const f of s.findings.filter((x) => x.severity !== 'note' || x.layer === 'pharma')) {
     const p = s.pages.find((x) => x.id === f.pageId)!;
-    rows.push([p.url, p.pageType, p.status, p.health?.pct == null ? '' : String(p.health.pct), p.health ? String(p.health.blocked + p.health.needsApproval) : '', SEVERITY_LABEL[f.severity as Severity], LAYER_LABEL[f.layer as Layer], f.rule, f.message, f.path, f.why ?? '', STATE[f.state] ?? f.state]);
+    rows.push([p.url, p.pageType, p.status, p.health?.pct == null ? '' : String(p.health.pct), p.health ? String(p.health.blocked + p.health.needsApproval) : '', SEVERITY_LABEL[f.severity as Severity], LAYER_LABEL[f.layer as Layer], f.rule, f.message, f.path, f.why ?? '', f.reason ?? '', OWNER_LABEL[ownerOf({ severity: f.severity as Severity, category: f.category, state: f.state })], STATE[f.state] ?? f.state]);
   }
   return `${[[`# ${s.audit.name} · findings export · ${REVIEW_NOTE}`], ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n')}\r\n`;
 }
@@ -98,7 +110,13 @@ export async function workbook(auditId: string): Promise<Buffer> {
   for (const g of s.geo) geo.addRow([g.key, g.state, g.detail].map(txt));
   const dec = sheet('Decisions', [['When', 22], ['Decision', 16], ['Detail', 70], ['Undone', 8]]);
   for (const x of s.decisions) dec.addRow([x.createdAt.toISOString(), x.kind, txt(JSON.stringify(x.payload)), x.undone ? 'yes' : '']);
-  const js = sheet('JSON-LD drafts', [['URL', 50], ['Source', 16], ['Schema health %', 16], ['Blocked', 9], ['Gated values awaiting MLR', 36], ['JSON-LD (draft, not published)', 120]]);
-  for (const x of d) js.addRow([x.url, x.source, x.score ?? '', x.blocked ? 'yes' : 'no', x.gatedAwaitingApproval.join(', '), x.jsonld].map((v) => (typeof v === 'number' ? v : txt(v))));
+  const js = sheet('JSON-LD drafts', [['URL', 50], ['Source', 16], ['Schema health %', 16], ['Checker', 16], ['Held for MLR approval', 36], ['Removed by the checker', 50], ['JSON-LD (draft, not published)', 120]]);
+  for (const x of d) js.addRow([x.url, x.source, x.score ?? '', x.exportable ? 'Passed' : 'Not exportable', x.gatedAwaitingApproval.join(', '), x.removed.map((r) => r.path).join('; '), x.exportable ? x.jsonld : '(not exported until the checker passes)'].map((v) => (typeof v === 'number' ? v : txt(v))));
+  const ne = sheet('Not exportable', [['URL', 50], ['Why (Blocked)', 120]]);
+  for (const x of d.filter((y) => !y.exportable)) for (const r of x.notExportable) ne.addRow([x.url, r].map(txt));
+  const own = sheet('Who must act', [['URL', 50], ['Owner', 34], ['Severity', 10], ['Finding', 80], ['Reason', 80], ['Decision', 18]]);
+  for (const f of s.findings.filter((x) => x.severity !== 'note')) own.addRow([s.pages.find((p) => p.id === f.pageId)?.url, OWNER_LABEL[ownerOf({ severity: f.severity as Severity, category: f.category, state: f.state })], SEVERITY_LABEL[f.severity as Severity], f.message, f.reason ?? '', STATE[f.state] ?? f.state].map(txt));
+  const tr = sheet('Audit trail', [['Page URL', 50], ['Item', 30], ['Value', 50], ['Source text', 60], ['Selector', 30], ['Rule', 34], ['Checker result', 60], ['Approval status', 18]]);
+  for (const x of d) for (const t of x.trail) tr.addRow([t.pageUrl, t.item, t.value, t.sourceText, t.selector, t.rule, t.checker, t.approval].map(txt));
   return Buffer.from(await wb.xlsx.writeBuffer());
 }

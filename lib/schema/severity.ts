@@ -51,3 +51,12 @@ export function validatorReason(rule: string, level: Severity, layer: Layer, sub
 
 /** Category recorded on a validator finding (null when the check is not category-based). */
 export const validatorCategory = (rule: string) => VR[rule]?.category ?? null;
+
+/** Who must act (Part E): Restricted values → MLR; anything else Blocked → Not exportable until fixed; the rest → SEO. */
+export type Owner = 'seo' | 'mlr' | 'not_exportable';
+export const OWNER_LABEL = RULES.checker.owners as Record<Owner, string>;
+export function ownerOf(f: { severity: Severity; category?: string | null; pending?: boolean; state?: string }): Owner {
+  if (f.category === 'restricted' || f.pending || f.state?.startsWith('mlr_')) return 'mlr';
+  if (f.severity === 'blocked') return 'not_exportable';
+  return 'seo';
+}

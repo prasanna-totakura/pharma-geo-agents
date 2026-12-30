@@ -134,6 +134,9 @@ def _microdata(html: str, url: str) -> list[str]:
     return out
 
 
+TAG_MANAGER = re.compile(r"googletagmanager\.com|gtm\.js|tealium|adobedtm\.com|segment\.com/analytics", re.I)
+
+
 def extract(html: str, page_url: str) -> dict:
     html = re.sub(r"^\s*<\?xml[^>]*\?>", "", html or "")
     # libxml2 (HTML4) does not know the HTML5 void elements <source>, <track> and <wbr> and nests what follows
@@ -272,6 +275,8 @@ def extract(html: str, page_url: str) -> dict:
         "text": text, "segments": segments, "crumbs": crumbs, "faq": faq[:50], "jsonld": jsonld + microdata,
         "microdataItems": len(microdata), "links": links, "docLinks": doc_links[:10], "hasPasswordField": has_password,
         "iframes": iframes, **({"logo": logo} if logo else {}),
+        # Library X7: a tag manager loads (JSON-LD added only through it is invisible to many AI crawlers).
+        "tagManager": bool(TAG_MANAGER.search(html)),
     }
 
 

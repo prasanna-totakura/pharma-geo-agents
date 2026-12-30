@@ -4,6 +4,7 @@
 import { and, asc, eq, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import { getDb, schema } from '@/lib/db';
 import { loadRobots, type Robots } from '@/lib/crawl/robots';
+import { blockedAiCrawlers, siteIssues } from '@/lib/schema/siteChecks';
 import { sitemapUrls } from '@/lib/crawl/sitemap';
 import { crawlPage } from '@/lib/crawl/page';
 import { sameSite, checkUrl } from '@/lib/crawl/guard';
@@ -73,7 +74,8 @@ export async function runBatch(auditId: string, o: RunOpts = {}): Promise<BatchR
   try {
     const robots = await robotsFor(a.origin, fo);
     if (!a.robotsNote) {
-      await db.update(schema.audits).set({ robotsNote: robots.note }).where(eq(schema.audits.id, auditId));
+      // Library X16: AI search crawlers blocked from the whole site (site-level check at finalize).
+      await db.update(schema.audits).set({ robotsNote: robots.note, profile: { ...a.profile, aiCrawlersBlocked: blockedAiCrawlers(robots.txt) } }).where(eq(schema.audits.id, auditId));
       if (robots.unreachable) await logEvent(auditId, `Site not reachable: ${robots.unreachable}`, 'warn');
       else if (a.mode === 'domain' || a.mode === 'sitemap') {
         // Full Domain: the given sitemap + robots.txt sitemaps + /sitemap.xml, then homepage links. Sitemap: only the given sitemap.
@@ -158,11 +160,18 @@ export async function finalize(auditId: string) {
       if (!isSiteType(au.profile.siteType)) await logEvent(auditId, `Site type detected: ${SITE_TYPE_LABEL[d.siteType]} (${d.siteType}). ${d.reason}`);
     }
   }
-  const pages = await db.select({ id: schema.pages.id, existing: schema.pages.existingJsonld }).from(schema.pages).where(eq(schema.pages.auditId, auditId));
+  const pages = await db.select({ id: schema.pages.id, existing: schema.pages.existingJsonld, geo: schema.pages.geo }).from(schema.pages).where(eq(schema.pages.auditId, auditId));
+  // Site-level checks (X7, X16) are reported once, on the page that carries the site-wide items.
+  const blocked = au?.profile.aiCrawlersBlocked ?? [];
+  const site = siteIssues(blocked.length ? blocked.map((b) => `User-agent: ${b}\nDisallow: /`).join('\n\n') : undefined,
+    pages.map((p) => ({ tagManager: (p.geo as { tagManager?: boolean }).tagManager, ldBlocks: (p.geo as { ldBlocks?: number }).ldBlocks ?? (p.existing ? 1 : 0) })));
+  let siteDone = false;
   for (const p of pages) {
     const ctx = await pageContext(p.id);
     if (!ctx) continue;
-    await refreshFindings(p.id, ctx);
+    const here = !siteDone && (await siteScopeOf(p.id));
+    if (here) siteDone = true;
+    await refreshFindings(p.id, ctx, here ? site : []);
     await db.update(schema.pages).set({ health: healthOf(ctx, p.existing, { siteScope: await siteScopeOf(p.id) }) as unknown as Record<string, unknown> }).where(eq(schema.pages.id, p.id));
   }
 }

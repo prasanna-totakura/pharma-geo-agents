@@ -11,6 +11,7 @@ import { typeStates } from '@/lib/schema/coverage';
 import { healthOf } from '@/lib/schema/health';
 import { siteScopeOf } from '@/lib/server/store';
 import { drugId, orgId, siteId } from '@/lib/schema/ids';
+import { checkDraft } from '@/lib/server/checked';
 /** First sentence of a finding, cut at a word boundary, for the type-state summary. */
 const shortMsg = (m: string) => { const s = m.split(/(?<=\.)\s/)[0].replace(/\.$/, ''); return s.length <= 160 ? s : `${s.slice(0, 160).replace(/\s+\S*$/, '')}…`; };
 
@@ -49,6 +50,9 @@ export async function POST(req: Request) {
   }
   const g = generate(ctx, { types: b.data.types, edits: b.data.edits, existingJsonld: p.existingJsonld });
   if (b.data.connect === false) g.json = disconnect(g.json, ctx.origin, ctx.productUrl);
+  // Maker → checker (Part E): the checker re-checks the draft independently and removes only what is Blocked and removable.
+  const c = await checkDraft(p.id, ctx, g.json, p.existingJsonld);
+  g.json = c.json;
   const v = validate(g.json, { ctx });
   const live = p.existingJsonld ? validate(p.existingJsonld, { ctx }) : null;
   const issuesByType: Record<string, string[]> = {};
@@ -58,7 +62,7 @@ export async function POST(req: Request) {
   const siteScope = await siteScopeOf(p.id);
   const health = healthOf(ctx, g.json, { siteScope }), liveHealth = healthOf(ctx, p.existingJsonld, { siteScope });
   return NextResponse.json({
-    generated: g, validation: v, aiNote, llmEnabled: config.llmEnabled(), typeStates: states,
+    generated: g, validation: v, checked: { exportable: c.check.exportable, steps: c.check.steps, issues: c.check.issues, trail: c.check.trail, removed: c.removed }, aiNote, llmEnabled: config.llmEnabled(), typeStates: states,
     health: health.pct != null ? health : null, liveHealth: liveHealth.pct != null ? liveHealth : null,
     page: { id: p.id, url: p.finalUrl, title: p.title, pageType: p.pageType, audience: p.audience, typeConfirmed: p.typeConfirmed, classifyReason: (p.geo as { classifyReason?: string }).classifyReason ?? '', existingJsonld: p.existingJsonld, auditId: p.auditId, ldBlocks: (p.geo as { ldBlocks?: number }).ldBlocks ?? (p.existingJsonld ? 1 : 0) },
     live: live ? { blocked: live.blocked, findings: live.findings.length } : null,
