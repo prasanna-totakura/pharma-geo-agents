@@ -7,10 +7,16 @@ import type { PageContext } from '@/lib/schema/types';
 import { checkUrl } from '@/lib/crawl/guard';
 import { config } from '@/lib/config';
 import { coverageFindings } from '@/lib/schema/coverage';
+import RULES from '@/config/rules.json';
+
+/** Category and library rule ID for a validator check (config/rules.json validatorRules). */
+const VRULES = RULES.validatorRules as unknown as Record<string, { category?: string; rule?: string }>;
+/** Checks the rule categories own on audit pages (reported once, with the category's level). */
+const OWNED = new Set(['page-no-main-entity']);
 
 export type AuditMode = 'single' | 'list' | 'domain' | 'sitemap';
 
-export async function createAudit(input: { name?: string; startUrl: string; mode: AuditMode; urls?: string[]; pageLimit?: number; profile?: { brand?: string; molecule?: string; organisation?: string; market?: string; domains?: string[]; sitemapUrl?: string } }) {
+export async function createAudit(input: { name?: string; startUrl: string; mode: AuditMode; urls?: string[]; pageLimit?: number; profile?: { brand?: string; molecule?: string; organisation?: string; market?: string; siteType?: string; domains?: string[]; sitemapUrl?: string } }) {
   const start = checkUrl(input.startUrl);
   const origin = start.origin;
   const db = await getDb();
@@ -60,9 +66,10 @@ export async function refreshFindings(pageId: string, ctx: PageContext) {
   const keep = new Map(prev.filter((f) => f.state !== 'open').map((f) => [f.key, f.state]));
   await db.delete(schema.findings).where(eq(schema.findings.pageId, pageId));
   const r = p.existingJsonld ? validate(p.existingJsonld, { ctx }) : null;
-  const rows = (r?.findings ?? []).filter((f) => f.severity !== 'info' || f.layer === 'pharma').map((f) => ({
+  const rows: (typeof schema.findings.$inferInsert)[] = (r?.findings ?? []).filter((f) => (f.severity !== 'info' || f.layer === 'pharma') && !OWNED.has(f.rule)).map((f) => ({
     auditId: p.auditId, pageId, key: f.id, rule: f.rule, severity: f.severity, layer: f.layer, message: f.message, path: f.path,
-    why: f.why ?? null, fix: f.fix ?? null, state: keep.get(f.id) ?? (f.rule === 'gated-evidenced' || f.rule === 'approval-entity' && f.severity === 'info' ? 'mlr_pending' : 'open'),
+    why: f.why ?? null, fix: f.fix ?? null, category: VRULES[f.rule]?.category ?? null, reason: null,
+    state: keep.get(f.id) ?? (f.rule === 'gated-evidenced' || f.rule === 'approval-entity' && f.severity === 'info' ? 'mlr_pending' : 'open'),
   }));
   // Page-level findings: no structured data, and each missing recommended type (with its page evidence).
   // Site-wide types (Organization, WebSite) are judged on the homepage when the audit has one.
@@ -73,11 +80,15 @@ export async function refreshFindings(pageId: string, ctx: PageContext) {
     const sib = await db.select({ url: schema.pages.finalUrl }).from(schema.pages).where(eq(schema.pages.auditId, p.auditId));
     siteScope = !sib.some((x) => home(x.url));
   }
-  for (const c of coverageFindings(ctx, p.existingJsonld, { siteScope })) rows.push({
+  const cov = coverageFindings(ctx, p.existingJsonld, { siteScope });
+  for (const c of cov) rows.push({
     auditId: p.auditId, pageId, key: c.key, rule: c.rule, severity: c.severity, layer: c.layer, message: c.message, path: c.path,
-    why: c.why, fix: null, state: keep.get(c.key) ?? (c.rule === 'missing-type-mlr' ? 'mlr_pending' : 'open'),
+    why: c.why, fix: null, category: c.category ?? null, reason: c.reason ?? null, state: keep.get(c.key) ?? c.state ?? 'open',
   });
-  if (rows.length) await db.insert(schema.findings).values(rows);
+  // A property that is Not allowed is reported once, by the rule categories (not also as "not a Schema.org property").
+  const notAllowed = new Set(cov.filter((c) => c.rule === 'rule-not-allowed').map((c) => c.path.split('.').pop()));
+  const final = rows.filter((x) => !(x.rule === 'prop-not-allowed' && notAllowed.has(String(x.path).split(' › ').pop())));
+  if (final.length) await db.insert(schema.findings).values(final);
   await db.update(schema.pages).set({ score: r ? r.score : null }).where(eq(schema.pages.id, pageId));
   return r;
 }

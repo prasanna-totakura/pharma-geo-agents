@@ -46,8 +46,10 @@ describe('library as the recommendation source (SAMPLE DATA)', () => {
   it('shows the safety gap as "needs MLR approval" and never fills gated values', () => {
     const st = typeStates(ctx, '').find((s) => s.type === 'MedicalTherapy');
     expect(st?.state).toBe('Missing · needs MLR approval');
-    const f = coverageFindings(ctx, '').find((c) => c.rule === 'missing-type-mlr');
+    const f = coverageFindings(ctx, '').find((c) => c.rule === 'rule-mlr' && c.path === 'MedicalTherapy.seriousAdverseOutcome');
     expect(f?.layer).toBe('pharma');
+    expect(f?.category).toBe('restricted');
+    expect(f?.state).toBe('mlr_pending');
     const g = generate(ctx);
     const graph = JSON.parse(g.json)['@graph'] as Record<string, unknown>[];
     expect(graph.some((n) => n['@type'] === 'MedicalTherapy')).toBe(false);

@@ -97,23 +97,27 @@ export const NO_GOOGLE_FEATURE_RE = /^(Drug|Medical|DrugStrength|DrugClass|DrugC
 /** Generator fields per type (required first, then recommended; gated marked). */
 const f = (prop: string, kind: FieldKind = 'text'): Field => ({ prop, kind });
 export const FIELDS: Record<string, readonly Field[]> = {
-  MedicalWebPage: [f('name'), f('url', 'url'), f('medicalAudience', 'enum:audienceType'), f('lastReviewed', 'date'), f('reviewedBy')],
-  WebPage: [f('name'), f('url', 'url')], AboutPage: [f('name'), f('url', 'url')], CollectionPage: [f('name'), f('url', 'url')], FAQPage: [f('name'), f('url', 'url')],
-  Drug: [f('name'), f('proprietaryName'), f('nonProprietaryName'), f('activeIngredient'), f('dosageForm'), f('administrationRoute'), f('prescriptionStatus', 'enum:prescriptionStatus'), f('doseSchedule', 'gated'), f('warning', 'gated'), f('legalStatus', 'gated')],
+  MedicalWebPage: [f('name'), f('url', 'url'), f('inLanguage'), f('medicalAudience', 'enum:audienceType'), f('lastReviewed', 'date'), f('reviewedBy')],
+  WebPage: [f('name'), f('url', 'url'), f('inLanguage')], AboutPage: [f('name'), f('url', 'url'), f('inLanguage')], CollectionPage: [f('name'), f('url', 'url'), f('inLanguage')], FAQPage: [f('name'), f('url', 'url'), f('inLanguage')],
+  Drug: [f('name'), f('proprietaryName'), f('nonProprietaryName'), f('activeIngredient'), f('dosageForm'), f('administrationRoute'), f('prescriptionStatus', 'enum:prescriptionStatus'), f('description', 'gated'), f('doseSchedule', 'gated'), f('warning', 'gated'), f('legalStatus', 'gated')],
+  // Drug.description holds the approved use word for word (Restricted, rule categories): Drug has no `indication`.
+  Brand: [f('name')],
   DrugStrength: [f('strengthValue'), f('strengthUnit')],
   DrugClass: [f('name')], Substance: [f('name'), f('activeIngredient')],
   DoseSchedule: [f('doseValue', 'gated'), f('doseUnit', 'gated'), f('frequency', 'gated'), f('targetPopulation', 'gated')],
   ApprovedIndication: [f('name', 'gated')], DrugLegalStatus: [f('name', 'gated'), f('applicableLocation')], MedicalContraindication: [f('name', 'gated')],
   MedicalCondition: [f('name'), f('alternateName'), f('riskFactor'), f('typicalTest'), f('signOrSymptom'), f('possibleTreatment', 'gated')],
   MedicalSignOrSymptom: [f('name')], MedicalRiskFactor: [f('name')], MedicalTest: [f('name'), f('usedToDiagnose')], DiagnosticProcedure: [f('name'), f('procedureType')],
-  MedicalTrial: [f('name'), f('identifier'), f('phase'), f('trialDesign', 'enum:trialDesign'), f('status', 'enum:status'), f('healthCondition'), f('sponsor')],
+  // No `phase`: not a Schema.org property (Not allowed); the phase goes in the name.
+  MedicalTrial: [f('name'), f('identifier'), f('trialDesign', 'enum:trialDesign'), f('status', 'enum:status'), f('healthCondition'), f('sponsor')],
   MedicalStudy: [f('name'), f('identifier'), f('status', 'enum:status'), f('healthCondition'), f('sponsor')],
   MedicalObservationalStudy: [f('name'), f('status', 'enum:status'), f('healthCondition'), f('sponsor')],
   MedicalScholarlyArticle: [f('headline'), f('datePublished', 'date'), f('author'), f('publicationType')],
   Article: [f('headline'), f('datePublished', 'date'), f('author')],
   MedicalGuideline: [f('name'), f('guidelineDate', 'date'), f('evidenceLevel', 'gated')],
   // Library C2: the therapy wrapper carries benefit and risk together (fair balance, R2). All medical values gated.
-  MedicalTherapy: [f('name'), f('indication', 'gated'), f('contraindication', 'gated'), f('seriousAdverseOutcome', 'gated'), f('adverseOutcome', 'gated')],
+  // No `indication`: not a property of MedicalTherapy in Schema.org (Not allowed). The approved use is Drug.description.
+  MedicalTherapy: [f('name'), f('contraindication', 'gated'), f('seriousAdverseOutcome', 'gated'), f('adverseOutcome', 'gated')],
   DigitalDocument: [f('name'), f('url', 'url'), f('encodingFormat')],
   Service: [f('name'), f('serviceType'), f('url', 'url')],
   Dataset: [f('name'), f('description'), f('url', 'url')],

@@ -12,6 +12,7 @@ import { suggestPageType } from '@/lib/llm';
 import { logEvent, storePage, refreshFindings } from '@/lib/server/store';
 import { pageContext } from '@/lib/server/context';
 import { healthOf } from '@/lib/schema/health';
+import { detectSiteType, isSiteType, SITE_TYPE_LABEL } from '@/lib/schema/rules';
 
 export type BatchResult = { status: string; processed: number; pending: number; done: number; skipped: number; busy?: boolean; finished?: boolean; note?: string };
 type RunOpts = { maxUrls?: number; budgetMs?: number; leaseMs?: number; fetch?: FetchOptions };
@@ -147,6 +148,16 @@ export async function runBatch(auditId: string, o: RunOpts = {}): Promise<BatchR
 /** After retrieval: re-validate every page with site-wide context (shared @ids, product page) and compute health. */
 export async function finalize(auditId: string) {
   const db = await getDb();
+  // Site type for the whole audit, from every page (deterministic). The analyst's choice, if any, is kept.
+  const [au] = await db.select().from(schema.audits).where(eq(schema.audits.id, auditId));
+  if (au) {
+    const sig = await db.select({ url: schema.pages.finalUrl, pageType: schema.pages.pageType, audience: schema.pages.audience, title: schema.pages.title, text: schema.pages.text, markup: schema.pages.existingJsonld }).from(schema.pages).where(eq(schema.pages.auditId, auditId));
+    const d = detectSiteType(sig, au.origin);
+    if (au.profile.siteTypeDetected !== d.siteType || au.profile.siteTypeReason !== d.reason) {
+      await db.update(schema.audits).set({ profile: { ...au.profile, siteTypeDetected: d.siteType, siteTypeReason: d.reason } }).where(eq(schema.audits.id, auditId));
+      if (!isSiteType(au.profile.siteType)) await logEvent(auditId, `Site type detected: ${SITE_TYPE_LABEL[d.siteType]} (${d.siteType}). ${d.reason}`);
+    }
+  }
   const pages = await db.select({ id: schema.pages.id, existing: schema.pages.existingJsonld }).from(schema.pages).where(eq(schema.pages.auditId, auditId));
   for (const p of pages) {
     const ctx = await pageContext(p.id);

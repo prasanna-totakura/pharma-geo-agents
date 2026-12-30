@@ -21,6 +21,29 @@
     "warnRules": ["RULE-REVIEW-DATE", "RULE-NAP", "RULE-ID-OWNERSHIP", "RULE-SUPERSEDED"]
   },
 
+  "validatorRules": {
+    "note": "Validator checks that belong to a rule category or a library rule ID. Used to name the category or rule in each finding's reason and to set its level.",
+    "rx-rating": { "category": "notAllowed", "rule": "RULE-NO-RATING-RX" },
+    "unbranded-drug": { "category": "notAllowed", "rule": "RULE-NO-PRODUCT" },
+    "pregnancy-category": { "category": "notAllowed", "rule": "Guardrail R8" },
+    "gated-unsupported": { "category": "restricted", "rule": "Guardrail R1" },
+    "gated-evidenced": { "category": "restricted", "rule": "Guardrail R1" },
+    "approval-entity": { "category": "restricted", "rule": "Guardrail R1" },
+    "rx-commercial": { "rule": "RULE-NO-PRODUCT" },
+    "fair-balance": { "rule": "RULE-FAIR-BALANCE" },
+    "off-label": { "rule": "RULE-ONLABEL" },
+    "claim": { "rule": "RULE-ONLABEL" },
+    "approval-claim": { "rule": "RULE-ONLABEL" },
+    "text-not-visible": { "rule": "RULE-VISIBLE-PARITY" },
+    "evidence-mismatch": { "rule": "RULE-VISIBLE-PARITY" },
+    "question-hidden": { "rule": "RULE-VISIBLE-PARITY" },
+    "ae-contact": { "rule": "RULE-AE-CONTACT" },
+    "id-conflict": { "rule": "RULE-ID-OWNERSHIP" },
+    "id-duplicate": { "rule": "RULE-ID-OWNERSHIP" },
+    "type-superseded": { "rule": "RULE-SUPERSEDED" },
+    "prop-superseded": { "rule": "RULE-SUPERSEDED" }
+  },
+
   "pageGroups": {
     "all": [],
     "product": ["Branded medicine", "Prescribing information", "Safety information", "HCP resource"],

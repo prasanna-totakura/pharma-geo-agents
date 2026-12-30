@@ -36,6 +36,10 @@ export interface PageContext {
   productUrl?: string;
   /** @ids defined elsewhere on the site (other pages or other JSON-LD blocks on this page). */
   siteIds?: string[];
+  /** Site type (config/rules.json siteTypes key): the analyst's choice, else detected from the audit's pages. */
+  siteType?: string;
+  /** Audit market, e.g. "United States" (US-only rules such as rxcui). */
+  market?: string;
 }
 
 export type FixOp =

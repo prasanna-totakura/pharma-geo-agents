@@ -16,18 +16,18 @@ export const RECOMMEND: Record<PageType, { primary: string[]; supporting: string
   'Corporate homepage': { primary: ['Organization', 'WebSite'], supporting: ['WebPage', 'ContactPoint'] },
   // Row: brand homepage / product page → MedicalWebPage → Drug, MedicalTherapy wrapper (C2), MedicalCondition,
   // DigitalDocument (PI, H7), Organization + AE ContactPoint (R9), BreadcrumbList, FAQPage when Q&A is visible (H2).
-  'Branded medicine': { primary: ['MedicalWebPage', 'Drug'], supporting: ['MedicalTherapy', 'MedicalCondition', 'ApprovedIndication', 'DigitalDocument', 'FAQPage', 'Organization', 'ContactPoint', 'BreadcrumbList'] },
+  'Branded medicine': { primary: ['MedicalWebPage', 'Drug'], supporting: ['Brand', 'MedicalTherapy', 'MedicalCondition', 'DigitalDocument', 'FAQPage', 'Organization', 'ContactPoint', 'BreadcrumbList'] },
   // Row: PI page → DigitalDocument about the Drug, label sections gated.
-  'Prescribing information': { primary: ['MedicalWebPage', 'Drug'], supporting: ['DigitalDocument', 'MedicalTherapy', 'DrugStrength', 'ApprovedIndication', 'MedicalContraindication', 'DoseSchedule', 'Organization', 'ContactPoint', 'BreadcrumbList'] },
+  'Prescribing information': { primary: ['MedicalWebPage', 'Drug'], supporting: ['Brand', 'DigitalDocument', 'MedicalTherapy', 'DrugStrength', 'Organization', 'ContactPoint', 'BreadcrumbList'] },
   // Row: safety / ISI page → MedicalWebPage → Drug (warning, R3) + MedicalTherapy with adverse outcomes (C2).
-  'Safety information': { primary: ['MedicalWebPage', 'Drug', 'MedicalTherapy'], supporting: ['MedicalContraindication', 'DigitalDocument', 'ContactPoint', 'FAQPage', 'BreadcrumbList'] },
+  'Safety information': { primary: ['MedicalWebPage', 'Drug', 'MedicalTherapy'], supporting: ['DigitalDocument', 'ContactPoint', 'FAQPage', 'BreadcrumbList'] },
   // Row: disease education → MedicalWebPage → MedicalCondition (no Drug on unbranded pages, R4).
   'Disease education': { primary: ['MedicalWebPage', 'MedicalCondition'], supporting: ['FAQPage', 'Person', 'MedicalTest', 'BreadcrumbList'] },
   FAQ: { primary: ['FAQPage'], supporting: ['MedicalWebPage', 'BreadcrumbList'] },
   // Row: efficacy / trial results → MedicalTrial + Drug, with fair balance.
   'Clinical study': { primary: ['MedicalWebPage', 'MedicalTrial'], supporting: ['Drug', 'MedicalTherapy', 'MedicalCondition', 'Organization', 'BreadcrumbList'] },
   // Row: HCP dosing / resources → Drug + DoseSchedule, PI DigitalDocument.
-  'HCP resource': { primary: ['MedicalWebPage', 'Drug'], supporting: ['MedicalTherapy', 'DrugStrength', 'ApprovedIndication', 'MedicalContraindication', 'DoseSchedule', 'DigitalDocument', 'FAQPage', 'BreadcrumbList'] },
+  'HCP resource': { primary: ['MedicalWebPage', 'Drug'], supporting: ['Brand', 'MedicalTherapy', 'DrugStrength', 'DoseSchedule', 'DigitalDocument', 'FAQPage', 'BreadcrumbList'] },
   Video: { primary: ['VideoObject'], supporting: ['MedicalWebPage', 'Person', 'BreadcrumbList'] },
   About: { primary: ['AboutPage', 'Organization'], supporting: ['Person', 'ContactPoint'] },
   // Row: savings / support → WebPage → Service + ContactPoint (no Offer on Rx pages).

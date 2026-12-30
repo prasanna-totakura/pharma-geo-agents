@@ -276,7 +276,9 @@ export function validate(text: string, opts: ValidateOptions = {}): ValidationRe
   const hasType = (t: string) => all.some((n) => typesOf(n).includes(t));
   const filled = (n: JsonObj, k: string) => n[k] != null && n[k] !== '' && !(Array.isArray(n[k]) && !(n[k] as unknown[]).length);
   // R2 · RULE-FAIR-BALANCE: benefit (indication) needs risk on the same page.
-  const benefit = nodes.find(({ n }) => filled(n, 'indication') || typesOf(n).includes('ApprovedIndication'));
+  // Benefit: an indication, or a Drug.description that states the approved use.
+  const benefit = nodes.find(({ n }) => filled(n, 'indication') || typesOf(n).includes('ApprovedIndication')
+    || (typesOf(n).includes('Drug') && typeof n.description === 'string' && /\b(?:used (?:to|for|along with|with)|indicated (?:for|to|in)|approved (?:for|to))\b/i.test(n.description)));
   const risk = all.some((n) => ['warning', 'contraindication', 'adverseOutcome', 'seriousAdverseOutcome'].some((k) => filled(n, k))) || hasType('MedicalContraindication');
   if (benefit && !risk)
     add('fair-balance', 'critical', 'pharma', M.fairBalance(), benefit.path);

@@ -51,7 +51,7 @@ export async function auditSummary(auditId: string) {
     const rec = recommend(ctx);
     const present = new Set(nodesOf(parse(p.existingJsonld)).flatMap(({ n }) => typesOf(n)));
     const issuesByType: Record<string, string[]> = {};
-    for (const f of fs) if (f.layer !== 'google' && f.severity !== 'info' && !CLOSED.has(f.state) && !f.rule.startsWith('missing-type') && f.rule !== 'no-markup')
+    for (const f of fs) if (f.layer !== 'google' && f.severity !== 'info' && !CLOSED.has(f.state) && !f.rule.startsWith('rule-') && f.rule !== 'no-markup')
       for (const t of present) if (new RegExp(`\\b${t}\\b`).test(f.message)) (issuesByType[t] ??= []).push(shortMsg(f.message));
     const types = typeStates(ctx, p.existingJsonld, issuesByType);
     // Approval-type entities count as a gap only once MLR has approved their source value (typeStates applies this).

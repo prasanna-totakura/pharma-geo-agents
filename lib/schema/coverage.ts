@@ -2,13 +2,17 @@
 // why each is recommended (page evidence) and what the current schema currently has. Drives the "Missing types"
 // UI, the page-level findings (no schema / missing type) and schema opportunities. Pure: no DB.
 import { recommend } from './generator';
-import { APPROVAL_TYPES, RX_PAGE_TYPES, SITE_TYPES, isPageType } from './repository.config';
+import { APPROVAL_TYPES, RX_PAGE_TYPES, isGated, isPageType } from './repository.config';
 import { nodesOf, topNodes, typesOf, type JsonObj } from './jsonld';
 import type { PageContext, Severity } from './types';
+import { M } from './messages';
+import { drugId, orgId, pageId, siteId } from './ids';
+import RULES from '@/config/rules.json';
+import { CATEGORY_LABEL, detectSiteType, evaluate, isSiteType, levelOf, SITE_TYPE_LABEL, type Category, type Level, type RuleEnv, type RuleRow, type SiteType } from './rules';
 
 export type TypeStateLabel = 'Missing · recommended' | 'Missing · needs MLR approval' | 'Present · needs correction' | 'Present · valid' | 'Present · not recommended';
 export type TypeState = { type: string; role: 'primary' | 'supporting' | 'present'; state: TypeStateLabel; why: string; current: string };
-export type CoverageFinding = { key: string; rule: string; severity: Severity; layer: 'relevance' | 'relationships' | 'pharma'; message: string; path: string; why: string; fixLabel: string };
+export type CoverageFinding = { key: string; rule: string; severity: Severity; layer: 'relevance' | 'relationships' | 'pharma'; message: string; path: string; why: string; fixLabel: string; category?: Category; reason?: string; state?: 'open' | 'mlr_pending' };
 
 const parse = (s: string): unknown => { try { return s?.trim() ? JSON.parse(s) : null; } catch { return null; } };
 const q = (s: string, n = 90) => `“${s.length > n ? `${s.slice(0, n - 1)}…` : s}”`;
@@ -112,56 +116,73 @@ export function typeStates(ctx: PageContext, markup: string, issuesByType: Recor
   return out;
 }
 
-/** Severity for a missing recommended type: primary High, supporting Medium, navigation Low. */
-const missingSeverity = (t: string, role: TypeState['role']): Severity => (role === 'primary' ? 'high' : t === 'BreadcrumbList' ? 'low' : 'medium');
-
-function missingTitle(t: string, ctx: PageContext): string {
-  const brand = ctx.evidence['Drug.name']?.value ?? ctx.profile.brand;
-  switch (t) {
-    case 'Drug': return brand ? `No Drug entity for ${brand}` : 'No Drug entity for the medicine on this page';
-    case 'MedicalCondition': return `MedicalCondition entity missing${ctx.evidence['MedicalCondition.name'] ? ` (${ctx.evidence['MedicalCondition.name'].value})` : ''}`;
-    case 'MedicalWebPage': return 'No MedicalWebPage: the page does not declare medical content or its audience';
-    case 'Organization': return `No Organization entity${ctx.evidence['Organization.name'] ? ` for ${ctx.evidence['Organization.name'].value}` : ''}`;
-    case 'WebSite': return 'No WebSite entity';
-    case 'BreadcrumbList': return 'No BreadcrumbList for the visible breadcrumb trail';
-    case 'FAQPage': return 'Visible FAQ has no FAQPage schema';
-    case 'MedicalTherapy': return 'Safety and indication content is visible but not in the schema (MedicalTherapy, needs MLR approval)';
-    case 'DigitalDocument': return `No DigitalDocument for the linked ${ctx.evidence['DigitalDocument.name']?.value ?? 'label document'}`;
-    case 'ContactPoint': return 'Adverse event reporting line is not on the Organization (ContactPoint)';
-    case 'Service': return `No Service entity for the programme${ctx.evidence['Service.name'] ? ` ${ctx.evidence['Service.name'].value}` : ''}`;
-    default: return `${t} missing (recommended for ${ctx.pageType} pages)`;
-  }
+/** Site type for a page: the context's (analyst choice or audit detection), else detected from this page alone. */
+export function siteTypeOf(ctx: PageContext, markup: string): SiteType {
+  if (isSiteType(ctx.siteType)) return ctx.siteType;
+  return detectSiteType([{ url: ctx.url, pageType: ctx.pageType, audience: ctx.audience, title: ctx.title, text: ctx.text, markup }], ctx.origin).siteType;
 }
+export const envFor = (ctx: PageContext, markup: string, siteScope = true): RuleEnv => ({ siteType: siteTypeOf(ctx, markup), siteScope, market: ctx.market });
+
+/** Legacy severity until the levels change (Part D): Blocked is shown as Critical. */
+const SEV: Record<Level, Severity> = { blocked: 'critical', high: 'high', medium: 'medium', low: 'low' };
+const LEVEL_LABEL: Record<Level, string> = { blocked: 'Blocked', high: 'High', medium: 'Medium', low: 'Low' };
+/** Not allowed items the validator already reports with its own rule (counted once). */
+const VALIDATOR_COVERED = new Set(['drug.na.review', 'drug.na.aggregateRating', 'dtc.na.review', 'dtc.na.rating', 'hcp.na.review', 'hcp.na.rating', 'corp.na.review', 'corp.na.rating', 'aware.na.drug', 'drug.na.pregnancyCategory']);
+
+/** One-line reason naming the category (and where it applies) or the rule ID. */
+export function reasonFor(r: RuleRow, env: RuleEnv): string {
+  const i = r.item;
+  const scope = i.id.startsWith('base.') ? 'on every page' : i.id.startsWith('drug') ? 'on product pages' : `on a ${SITE_TYPE_LABEL[env.siteType].toLowerCase()}`;
+  const cond = i.category === 'conditional' && i.when?.length ? `, and its condition is met (${i.when.map((c) => RULES.conditions[c].replace(/\.$/, '').replace(/^The /, 'the ')).join('; ')})` : '';
+  const rule = i.rule ?? (i.source ? `rule categories, ${env.siteType}, ${i.source}` : `rule categories, ${env.siteType}`);
+  const label = r.state === 'needsApproval' || r.state === 'blocked' && i.category === 'restricted' ? 'Blocked (needs MLR approval)' : LEVEL_LABEL[levelOf(r)];
+  return `${label} – ${r.label} is ${/^[aeiou]/i.test(CATEGORY_LABEL[i.category]) ? 'an' : 'a'} ${CATEGORY_LABEL[i.category]} item ${scope}${cond} (${rule}).`;
+}
+
+/** Findings from the rule categories: missing items, Restricted values awaiting MLR, Not allowed items present. */
+export function ruleFindings(ctx: PageContext, markup: string, env: RuleEnv, rows = evaluate(ctx, markup, env)): CoverageFinding[] {
+  const out: CoverageFinding[] = [];
+  const pageNode = rows.find((r) => r.item.pageNode && !r.item.prop && r.state === 'correct')?.found.split(', ')[0] ?? 'page';
+  for (const r of rows) {
+    const i = r.item, cat = CATEGORY_LABEL[i.category], reason = reasonFor(r, env);
+    const sev = SEV[levelOf(r)];
+    const owner = i.pageNode && i.type === 'WebPage' ? pageNode : i.type ?? '';
+    const base = { severity: sev, category: i.category, reason, path: r.label };
+    if (r.state === 'missing') {
+      const m = !i.prop ? M.ruleMissingType(i.type!, cat, i.note, ctx.pageType)
+        : i.prop === 'mainEntity' ? M.mainEntityMissing(owner, rows.find((x) => x.item.type === 'Drug' && !x.item.prop && x.state === 'correct') ? drugId(ctx.productUrl ?? ctx.url) : undefined)
+        : M.ruleMissingProp(owner, i.prop === '@id' ? TERM_ID : i.prop, cat, i.prop === '@id' ? `Add @id: ${suggestedId(owner, ctx)}.` : i.note, r.expected && r.expected !== 'Not shown on the page' && !i.structural ? r.expected : undefined);
+      out.push({ ...base, key: `rule-missing:${i.id}`, rule: 'rule-missing', layer: i.prop ? 'relationships' : 'relevance', message: m.message, why: m.why ?? '', fixLabel: `Add ${i.prop ?? i.type} in the Schema Generator` });
+    } else if (r.state === 'needsApproval') {
+      const m = M.needsApproval(r.label, r.expected, (ctx.evidence[`${i.type}.${i.prop}`]?.section) ?? r.why?.replace(/^From the section “|”\.$/g, ''));
+      out.push({ ...base, key: `rule-mlr:${i.id}`, rule: 'rule-mlr', layer: 'pharma', message: m.message, why: m.why ?? '', fixLabel: 'Record MLR approval', state: 'mlr_pending' });
+    } else if (r.state === 'blocked' && i.category === 'restricted') {
+      // The validator reports gated properties and approval-only types itself; the rest (e.g. Drug.description) here.
+      if (!i.prop || isGated(i.type!, i.prop)) continue;
+      const m = M.restrictedUnapproved(r.label);
+      out.push({ ...base, key: `rule-restricted:${i.id}`, rule: 'rule-restricted', layer: 'pharma', message: m.message, why: m.why ?? '', fixLabel: 'Record MLR approval or remove the value' });
+    } else if (r.state === 'blocked' && i.category === 'notAllowed') {
+      if (VALIDATOR_COVERED.has(i.id)) continue;
+      const m = M.notAllowedPresent(r.label, i.note);
+      out.push({ ...base, key: `rule-not-allowed:${i.id}`, rule: 'rule-not-allowed', layer: 'pharma', message: m.message, why: m.why ?? '', fixLabel: `Remove ${i.prop ?? i.type}` });
+    }
+  }
+  return out;
+}
+const TERM_ID = '@id (permanent ID)';
+const suggestedId = (owner: string, ctx: PageContext) => (owner === 'Organization' ? orgId(ctx.origin) : owner === 'WebSite' ? siteId(ctx.origin) : owner === 'Drug' ? drugId(ctx.productUrl ?? ctx.url) : pageId(ctx.url));
 
 /**
  * Page-level findings that the schema validator cannot produce on its own: a page with no structured data,
- * and one finding per missing recommended type (with the page evidence that justifies it).
- * `siteScope`: false on pages where site-wide types (Organization, WebSite) are judged on the homepage instead.
+ * and the rule-category findings (config/rules.json) for the page's site type.
+ * `siteScope`: false on pages where site-wide items (Organization, WebSite) are judged on the homepage instead.
  */
 export function coverageFindings(ctx: PageContext, markup: string, opts: { siteScope?: boolean } = {}): CoverageFinding[] {
   const out: CoverageFinding[] = [];
-  if (!markup.trim()) out.push({
-    key: 'no-markup:', rule: 'no-markup', severity: 'high', layer: 'relevance', path: '',
-    message: `No structured data on this ${ctx.pageType.toLowerCase()} page`,
-    why: 'The server HTML has no <script type="application/ld+json"> block, so search engines and AI assistants get no machine-readable description of the page.',
+  if (!markup.trim()) { const m = M.noSchema(ctx.pageType); out.push({
+    key: 'no-markup:', rule: 'no-markup', severity: 'high', layer: 'relevance', path: '', message: m.message, why: m.why ?? '',
     fixLabel: 'Generate a draft in the Schema Generator',
-  });
-  for (const s of typeStates(ctx, markup)) {
-    if (s.state === 'Missing · needs MLR approval') {
-      out.push({
-        key: `missing-type-mlr:${s.type}`, rule: 'missing-type-mlr', severity: 'medium', layer: 'pharma', path: s.type,
-        message: missingTitle(s.type, ctx), why: `${s.why} Values are not filled automatically: send the section for MLR approval, then add the approved text.`,
-        fixLabel: `Review ${s.type} in the Schema Generator`,
-      });
-      continue;
-    }
-    if (s.state !== 'Missing · recommended') continue;
-    if (SITE_TYPES.includes(s.type) && opts.siteScope === false) continue;
-    out.push({
-      key: `missing-type:${s.type}`, rule: 'missing-type', severity: missingSeverity(s.type, s.role), layer: 'relevance', path: s.type,
-      message: missingTitle(s.type, ctx), why: `${s.role === 'primary' ? 'Primary' : 'Supporting'} type for ${ctx.pageType} pages. ${s.why}`,
-      fixLabel: `Add ${s.type} in the Schema Generator`,
-    });
-  }
+  }); }
+  out.push(...ruleFindings(ctx, markup, envFor(ctx, markup, opts.siteScope !== false)));
   return out;
 }

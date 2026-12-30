@@ -27,7 +27,7 @@ describe('exports (SAMPLE DATA site)', () => {
     expect(all).not.toMatch(/"Product"|"Offer"/);
     expect(all).not.toMatch(/active liver disease/); // gated warning not output without approval
     const dosing = j.pages.find((p) => p.url.endsWith('/hcp/dosing'))!;
-    expect(dosing.gatedAwaitingApproval).toEqual(expect.arrayContaining(['DoseSchedule.doseValue', 'ApprovedIndication.name']));
+    expect(dosing.gatedAwaitingApproval).toEqual(expect.arrayContaining(['DoseSchedule.doseValue', 'Drug.description']));
   });
 
   it('CSV: header, findings rows, formula injection neutralised', async () => {

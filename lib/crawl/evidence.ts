@@ -50,6 +50,8 @@ export function detectEvidence(url: string, origin: string, x: Extracted, pageTy
   // Page node defaults: name = <title>, url = canonical.
   for (const t of pageNodes) { det(`${t}.name`, x.title, 'title'); det(`${t}.url`, pageUrl, x.canonical ? 'link[rel=canonical]' : 'Fetched URL'); }
   if (audience !== 'General') det('MedicalWebPage.medicalAudience', audience, 'Page audience signals');
+  // inLanguage only from the page's own <html lang> attribute (never guessed from the market).
+  if (x.lang && /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/i.test(x.lang)) for (const t of pageNodes) det(`${t}.inLanguage`, x.lang, 'html[lang]');
   const rev = find(segs, /\b(?:last (?:medically )?reviewed|last updated|revised)\b[:\s]*([A-Za-z]+ \d{1,2},? \d{4}|\d{1,2}\/\d{1,2}\/\d{4}|\d{4}-\d{2}-\d{2})/i);
   if (rev) det('MedicalWebPage.lastReviewed', isoDate(rev.m[1]), rev.s.selector);
   const reviewer = find(segs, /\b(?:medically )?reviewed by:?\s+((?:Dr\.?\s+)?[A-Z][a-z]+(?:\s+[A-Z]\.?)?\s+[A-Z][a-z-]+(?:,\s*(?:MD|DO|PharmD|PhD|RN))?)/);
@@ -86,9 +88,12 @@ export function detectEvidence(url: string, origin: string, x: Extracted, pageTy
     // Gated: only from a clearly labelled section; recorded for MLR review, never output without approval.
     const gated = gatedValues(segs);
     for (const g of gated) if (!ev[g.key]) ev[g.key] = { value: g.value, selector: g.selector, source: 'detected', section: g.section, note: `Gated: needs MLR approval before output. From the section "${g.section}".` };
+    // The approved use goes, word for word, into Drug.description (Restricted: needs MLR approval). Drug has no `indication` property.
+    const use = gated.find((g) => g.key === 'ApprovedIndication.name');
+    if (use && !ev['Drug.description']) ev['Drug.description'] = { value: use.value, selector: use.selector, source: 'detected', section: use.section, note: `Restricted: needs MLR approval before output. From the section "${use.section}".` };
     // Library C2: the MedicalTherapy wrapper carries the same label sections (benefit and risk together).
     // Values are copied as gated evidence only: never output until MLR approval.
-    const toTherapy: Record<string, string> = { 'ApprovedIndication.name': 'indication', 'MedicalContraindication.name': 'contraindication', 'Drug.warning': 'seriousAdverseOutcome' };
+    const toTherapy: Record<string, string> = { 'MedicalContraindication.name': 'contraindication', 'Drug.warning': 'seriousAdverseOutcome' };
     for (const g of gated) {
       const prop = toTherapy[g.key];
       if (prop && !ev[`MedicalTherapy.${prop}`]) ev[`MedicalTherapy.${prop}`] = { value: g.value, selector: g.selector, source: 'detected', section: g.section, note: `Gated: needs MLR approval before output. From the section "${g.section}".` };

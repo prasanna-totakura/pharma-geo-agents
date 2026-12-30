@@ -268,6 +268,7 @@ def extract(html: str, page_url: str) -> dict:
         "title": title, "h1": h1s_all[0] if h1s_all else "", "h1Count": len(h1s_all), "h1s": [h for h in h1s_all if h],
         "canonical": absu(canonical), "metaDescription": clean(meta("name", "description")),
         "siteName": clean(meta("property", "og:site_name")), "noindex": "noindex" in robots_meta.lower(),
+        "lang": clean(doc.get("lang") or doc.get("{http://www.w3.org/XML/1998/namespace}lang") or ""),
         "text": text, "segments": segments, "crumbs": crumbs, "faq": faq[:50], "jsonld": jsonld + microdata,
         "microdataItems": len(microdata), "links": links, "docLinks": doc_links[:10], "hasPasswordField": has_password,
         "iframes": iframes, **({"logo": logo} if logo else {}),

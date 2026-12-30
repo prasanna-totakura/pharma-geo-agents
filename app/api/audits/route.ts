@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { createAudit } from '@/lib/server/store';
 import { BlockedUrlError } from '@/lib/crawl/guard';
 import { listAudits } from '@/lib/audit/list';
+import RULES from '@/config/rules.json';
 
 const Body = z.object({
   name: z.string().max(120).optional(),
@@ -12,7 +13,7 @@ const Body = z.object({
   draft: z.boolean().optional(),
   pageLimit: z.number().int().min(1).max(200).optional(),
   profile: z.object({ brand: z.string().max(80).optional(), molecule: z.string().max(120).optional(), organisation: z.string().max(160).optional(),
-    market: z.enum(['United States', 'United Kingdom', 'Germany']).optional(), domains: z.array(z.string().max(253)).max(20).optional(), sitemapUrl: z.string().max(2000).optional() }).optional(),
+    market: z.enum(['United States', 'United Kingdom', 'Germany']).optional(), siteType: z.enum(Object.keys(RULES.siteTypes) as [string, ...string[]]).optional(), domains: z.array(z.string().max(253)).max(20).optional(), sitemapUrl: z.string().max(2000).optional() }).optional(),
 });
 const normHost = (h: string) => h.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '').replace(/^www\./, '');
 const withScheme = (s: string) => (/^[a-z][a-z0-9+.-]*:/i.test(s.trim()) && !/^[^:/]+:\d+(\/|$)/.test(s.trim()) ? s.trim() : `https://${s.trim()}`);

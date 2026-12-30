@@ -14,7 +14,7 @@ export const audits = pgTable('audits', {
   status: text('status').notNull().default('queued'), // queued | running | paused | complete | failed
   leaseUntil: timestamp('lease_until', { withTimezone: true }),
   // Brand profile plus audit setup (market, domains in scope, sitemap URL); jsonb, so no migration is needed.
-  profile: jsonb('profile').$type<{ brand?: string; molecule?: string; organisation?: string; market?: string; domains?: string[]; sitemapUrl?: string }>().notNull().default({}),
+  profile: jsonb('profile').$type<{ brand?: string; molecule?: string; organisation?: string; market?: string; domains?: string[]; sitemapUrl?: string; siteType?: string; siteTypeDetected?: string; siteTypeReason?: string }>().notNull().default({}),
   robotsNote: text('robots_note'),
   createdAt: created(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -67,6 +67,12 @@ export const findings = pgTable('findings', {
   path: text('path').notNull().default(''),
   why: text('why'),
   fix: jsonb('fix'),
+  // Rule category (config/rules.json): must | should | optional | conditional | restricted | notAllowed. Null: not category-based.
+  category: text('category'),
+  /** One line naming the category or rule ID that raised the finding. */
+  reason: text('reason'),
+  /** Who must act: seo | mlr | not_exportable (Part E routing). */
+  owner: text('owner'),
   state: text('state').notNull().default('open'), // open | resolved | accepted | mlr_pending | mlr_approved
   createdAt: created(),
 }, (t) => [index('findings_page_idx').on(t.pageId)]);

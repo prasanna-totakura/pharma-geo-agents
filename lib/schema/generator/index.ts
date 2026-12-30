@@ -27,7 +27,7 @@ const DRUG_LINKED = new Set(['MedicalTherapy', 'DigitalDocument']);
 export function recommend(ctx: PageContext): { primary: string[]; supporting: string[] } {
   const rec = RECOMMEND[(ctx.pageType as PageType)] ?? RECOMMEND.Other;
   // Library H2: FAQPage only for Q&A visible on the page (the page-node defaults are not evidence of a FAQ).
-  const has = (t: string) => (t === 'FAQPage' ? ctx.faq.length > 0 : Object.keys(ctx.evidence).some((k) => k.startsWith(`${t}.`)) || (t === 'BreadcrumbList' && ctx.crumbs.length > 0) || (t === 'Organization' && !!ctx.profile.organisation));
+  const has = (t: string) => (t === 'FAQPage' ? ctx.faq.length > 0 : t === 'Brand' ? ctx.evidence['Drug.name']?.source === 'detected' : Object.keys(ctx.evidence).some((k) => k.startsWith(`${t}.`)) || (t === 'BreadcrumbList' && ctx.crumbs.length > 0) || (t === 'Organization' && !!ctx.profile.organisation));
   const primary = rec.primary.filter((t) => t !== 'FAQPage' || ctx.faq.length > 0 || ctx.pageType === 'FAQ');
   const supporting = rec.supporting.filter(has);
   // Content first (as in the prototype's per-page recommendations): any type the page visibly supports is
@@ -51,7 +51,8 @@ export function fieldRows(ctx: PageContext, types: string[], edits: Record<strin
   for (const t of types) {
     for (const f of fieldsFor(t)) {
       const key = `${t}.${f.prop}`;
-      const e = ctx.evidence[key];
+      // Older crawls kept the approved use under ApprovedIndication.name; it now fills Drug.description.
+      const e = ctx.evidence[key] ?? (key === 'Drug.description' ? ctx.evidence['ApprovedIndication.name'] : undefined);
       const gated = f.kind === 'gated' || isGated(t, f.prop);
       let row: FieldRow;
       if (gated) {
@@ -95,7 +96,8 @@ export function buildGraph(ctx: PageContext, types: string[], rows: FieldRow[]):
   const pt = types.find(isPageType) ?? null;
   let page: JsonObj | null = null;
   if (pt) {
-    page = { '@type': pt, '@id': pageId(url), name: val(pt, 'name'), url: val(pt, 'url') || url, isPartOf: { '@id': SITE } };
+    // inLanguage only from the page's <html lang>; publisher and isPartOf link the site entities by @id.
+    page = { '@type': pt, '@id': pageId(url), name: val(pt, 'name'), url: val(pt, 'url') || url, inLanguage: val(pt, 'inLanguage'), isPartOf: { '@id': SITE }, publisher: { '@id': ORG } };
     if (pt === 'MedicalWebPage') {
       const aud = val('MedicalWebPage', 'medicalAudience');
       if (aud) page.medicalAudience = { '@type': 'MedicalAudience', audienceType: aud };
@@ -113,9 +115,18 @@ export function buildGraph(ctx: PageContext, types: string[], rows: FieldRow[]):
   let drug: JsonObj | null = null;
   if (has('Drug')) {
     drug = { '@type': 'Drug', '@id': DRUG };
-    for (const k of ['name', 'proprietaryName', 'nonProprietaryName', 'activeIngredient', 'dosageForm', 'administrationRoute', 'doseSchedule', 'warning', 'legalStatus']) drug[k] = val('Drug', k);
+    // description = the approved use, word for word: Restricted, so it is empty here until MLR approval is recorded.
+    for (const k of ['name', 'proprietaryName', 'nonProprietaryName', 'activeIngredient', 'dosageForm', 'administrationRoute', 'description', 'doseSchedule', 'warning', 'legalStatus']) drug[k] = val('Drug', k);
     if (val('Drug', 'prescriptionStatus')) drug.prescriptionStatus = S(val('Drug', 'prescriptionStatus'));
     drug.manufacturer = { '@id': ORG };
+    // A brand shown on the page with ®/™ (or the approved profile) is a proprietary product; Brand is its own item.
+    const nameEv = ctx.evidence['Drug.name'];
+    if (nameEv && (ctx.profile.brand || /®|™|Brand mark/.test(`${nameEv.note ?? ''} ${ctx.title} ${ctx.h1}`))) drug.isProprietary = true;
+    if (types.includes('Brand') && nameEv?.source === 'detected') {
+      g.push({ '@type': 'Brand', '@id': nodeId(`${ctx.origin}/`, 'brand'), name: nameEv.value });
+      drug.brand = { '@id': nodeId(`${ctx.origin}/`, 'brand') };
+    }
+    if (val('DigitalDocument', 'url')) drug.prescribingInfo = val('DigitalDocument', 'url');
     const str = val('DrugStrength', 'strengthValue');
     if (types.includes('DrugStrength') && str) {
       drug.availableStrength = splitList(str).map((s) => {
@@ -138,7 +149,7 @@ export function buildGraph(ctx: PageContext, types: string[], rows: FieldRow[]):
   }
   for (const T of ['MedicalTrial', 'MedicalStudy', 'MedicalObservationalStudy']) {
     if (!has(T)) continue;
-    const s: JsonObj = { '@type': T, '@id': nodeId(url, 'study'), name: val(T, 'name'), identifier: val(T, 'identifier'), phase: val(T, 'phase') };
+    const s: JsonObj = { '@type': T, '@id': nodeId(url, 'study'), name: val(T, 'name'), identifier: val(T, 'identifier') };
     if (val(T, 'trialDesign')) s.trialDesign = splitList(val(T, 'trialDesign')).map(S);
     if (val(T, 'status')) s.status = S(val(T, 'status'));
     if (val(T, 'healthCondition')) s.healthCondition = { '@type': 'MedicalCondition', name: val(T, 'healthCondition') };
@@ -158,7 +169,7 @@ export function buildGraph(ctx: PageContext, types: string[], rows: FieldRow[]):
   // Library C2: MedicalTherapy wrapper linked to the Drug; output only once an MLR-approved value exists.
   if (has('MedicalTherapy') && rows.some((r) => r.type === 'MedicalTherapy' && r.state === 'Approved')) {
     const t: JsonObj = { '@type': 'MedicalTherapy', '@id': nodeId(url, 'therapy'), name: val('MedicalTherapy', 'name') };
-    const RANGE: Record<string, string> = { indication: 'ApprovedIndication', contraindication: 'MedicalContraindication', seriousAdverseOutcome: 'MedicalEntity', adverseOutcome: 'MedicalEntity' };
+    const RANGE: Record<string, string> = { contraindication: 'MedicalContraindication', seriousAdverseOutcome: 'MedicalEntity', adverseOutcome: 'MedicalEntity' };
     for (const k of Object.keys(RANGE)) if (val('MedicalTherapy', k)) t[k] = { '@type': RANGE[k], name: val('MedicalTherapy', k) };
     if (drug) t.drug = { '@id': DRUG };
     g.push(t);
@@ -196,7 +207,7 @@ export function buildGraph(ctx: PageContext, types: string[], rows: FieldRow[]):
     if (page) page.breadcrumb = { '@id': bl['@id'] };
   }
   for (const t of types) {
-    if (['MedicalTherapy', 'DigitalDocument', 'Service', 'ContactPoint', 'Drug', 'DrugStrength', 'MedicalCondition', 'MedicalTrial', 'MedicalStudy', 'MedicalObservationalStudy', 'VideoObject', 'Person', 'FAQPage', 'BreadcrumbList', 'Organization', 'WebSite'].includes(t) || isPageType(t) || !has(t)) continue;
+    if (['Brand', 'MedicalTherapy', 'DigitalDocument', 'Service', 'ContactPoint', 'Drug', 'DrugStrength', 'MedicalCondition', 'MedicalTrial', 'MedicalStudy', 'MedicalObservationalStudy', 'VideoObject', 'Person', 'FAQPage', 'BreadcrumbList', 'Organization', 'WebSite'].includes(t) || isPageType(t) || !has(t)) continue;
     const n: JsonObj = { '@type': t, '@id': nodeId(url, t.toLowerCase()) };
     for (const f of fieldsFor(t)) n[f.prop] = val(t, f.prop);
     g.push(n);

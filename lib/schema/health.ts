@@ -10,7 +10,7 @@ export type HealthState = 'correct' | 'wrong' | 'missing';
 export type Expected = { key: string; type: string; prop: string; value: string; source: string; site: boolean; list?: string[] };
 export type HealthRow = Expected & { state: HealthState; found: string; why?: string };
 /** Bumped when stored page health/findings change shape; older audits are recomputed on first view. */
-export const HEALTH_VERSION = 3;
+export const HEALTH_VERSION = 4;
 export type Health = { v?: number; rows: HealthRow[]; expected: number; present: number; correct: number; wrong: number; missing: number; pct: number; coverage: number; accuracy: number | null; broken: boolean };
 
 /** Expected = recommended types' properties that have content on the page or in the approved profile. */

@@ -2,6 +2,9 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Icon } from '@/components/Icon';
+import RULES from '@/config/rules.json';
+
+const SITE_TYPES = Object.entries(RULES.siteTypes).map(([k, v]) => [k, v.label] as const);
 
 type Mode = 'domain' | 'single' | 'list' | 'sitemap';
 const SCOPE: Record<Mode, string> = { domain: 'Full Domain', single: 'Single Page', list: 'URL List', sitemap: 'Sitemap' };
@@ -19,6 +22,7 @@ export default function NewAudit() {
   const [mode, setMode] = useState<Mode>('domain');
   const [name, setName] = useState('');
   const [market, setMarket] = useState('United States');
+  const [siteType, setSiteType] = useState('auto');
   const [domains, setDomains] = useState('');
   const [page, setPage] = useState('');
   const [list, setList] = useState('');
@@ -48,7 +52,7 @@ export default function NewAudit() {
     setBusy(true);
     const res = await fetch('/api/audits', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
       name: name.trim() || `${brand.trim() || doms[0]} – ${SCOPE[mode].toLowerCase()}`, mode, startUrl, urls: mode === 'list' ? urls : undefined, pageLimit: mode === 'single' ? 1 : limit, draft: !run,
-      profile: { brand, molecule, organisation: org, market, domains: doms, sitemapUrl: mode === 'domain' || mode === 'sitemap' ? sm : undefined },
+      profile: { brand, molecule, organisation: org, market, siteType: siteType === 'auto' ? undefined : siteType, domains: doms, sitemapUrl: mode === 'domain' || mode === 'sitemap' ? sm : undefined },
     }) });
     const j = await res.json(); setBusy(false);
     if (!res.ok) return setErr(j.error ?? 'Could not create the audit.');
@@ -63,6 +67,10 @@ export default function NewAudit() {
         <div className="row">
           <label className="f" style={{ flex: '2 1 240px' }}>Project name <span className="hint">Optional. A name is generated if left blank</span><input className="i" placeholder="e.g. Brand US – Q1 baseline" value={name} onChange={(e) => setName(e.target.value)} /></label>
           <label className="f">Market <span className="hint">&nbsp;</span><select className="i" value={market} onChange={(e) => setMarket(e.target.value)}>{['United States', 'United Kingdom', 'Germany'].map((m) => <option key={m}>{m}</option>)}</select></label>
+          <label className="f">Site type <span className="hint">Sets which rule categories apply</span><select className="i" aria-label="Site type" value={siteType} onChange={(e) => setSiteType(e.target.value)}>
+            <option value="auto">Auto (detect from the pages)</option>
+            {SITE_TYPES.map(([k, l]) => <option key={k} value={k}>{l} ({k})</option>)}
+          </select></label>
         </div>
         <h3 className="fsec">2. Domain and scope</h3>
         <label className="f">Domains in scope <span className="hint">Only URLs on these domains are retrieved. Separate multiple domains with commas</span><input className="i" placeholder="example.com" value={domains} onChange={(e) => { setDomains(e.target.value); setErr(''); }} /></label>
