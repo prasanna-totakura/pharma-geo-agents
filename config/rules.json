@@ -18,7 +18,30 @@
   "severity": {
     "category": { "must": "high", "conditional": "medium", "should": "medium", "optional": "low", "restricted": "blocked", "notAllowed": "blocked" },
     "blockRules": ["RULE-VISIBLE-PARITY", "RULE-LABEL-PARITY", "RULE-ONLABEL", "RULE-FAIR-BALANCE", "RULE-NO-PRODUCT", "RULE-NO-RATING-RX", "RULE-INVESTIGATIONAL", "RULE-MARKET-SCOPE", "RULE-AE-CONTACT"],
-    "warnRules": ["RULE-REVIEW-DATE", "RULE-NAP", "RULE-ID-OWNERSHIP", "RULE-SUPERSEDED"]
+    "warnRules": ["RULE-REVIEW-DATE", "RULE-NAP", "RULE-ID-OWNERSHIP", "RULE-SUPERSEDED"],
+    "ruleLevel": { "block": "blocked", "warn": "medium" },
+    "technical": { "note": "Validator checks that are not a rule category or a library rule: a technical error makes an item wrong. Old level → new level.", "critical": "high", "high": "high", "medium": "medium", "low": "low", "info": "note" },
+    "neutral": ["script-extracted", "vocab-not-loaded", "ref-elsewhere"],
+    "labels": { "blocked": "Blocked", "high": "High", "medium": "Medium", "low": "Low", "note": "Note" }
+  },
+
+  "ruleText": {
+    "note": "Short text for each rule ID, from docs/pharma-medical-schema-library.md (Part 1.2 guardrails, Part 4.4 rule table).",
+    "RULE-VISIBLE-PARITY": "every schema value must be visible on the page",
+    "RULE-LABEL-PARITY": "approved use, warnings and dosing must match the current label for the page's market",
+    "RULE-ONLABEL": "no claim, approval statement or treatment link outside the approved use",
+    "RULE-FAIR-BALANCE": "a benefit (approved use, efficacy) needs risk information on the same page",
+    "RULE-NO-PRODUCT": "no Drug, Brand, Product or Offer item on this kind of page",
+    "RULE-NO-RATING-RX": "no Review or AggregateRating on a prescription medicine",
+    "RULE-INVESTIGATIONAL": "an investigational drug has no prescriptionStatus, approved legalStatus or treatment link",
+    "RULE-MARKET-SCOPE": "inLanguage, areaServed and label facts must match the page's market",
+    "RULE-AE-CONTACT": "the Organization needs a ContactPoint for side-effect (adverse event) reporting",
+    "RULE-REVIEW-DATE": "lastReviewed must be present and within the review cycle",
+    "RULE-NAP": "name, address and phone must match the business listings",
+    "RULE-ID-OWNERSHIP": "each item uses one @id, owned by the domain that owns it",
+    "RULE-SUPERSEDED": "no superseded Schema.org terms",
+    "Guardrail R1": "approved use, warnings, dose and similar values must come from approved label text",
+    "Guardrail R8": "pregnancy text comes from the label's pregnancyWarning and breastfeedingWarning, not letter categories"
   },
 
   "validatorRules": {

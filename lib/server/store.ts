@@ -66,10 +66,10 @@ export async function refreshFindings(pageId: string, ctx: PageContext) {
   const keep = new Map(prev.filter((f) => f.state !== 'open').map((f) => [f.key, f.state]));
   await db.delete(schema.findings).where(eq(schema.findings.pageId, pageId));
   const r = p.existingJsonld ? validate(p.existingJsonld, { ctx }) : null;
-  const rows: (typeof schema.findings.$inferInsert)[] = (r?.findings ?? []).filter((f) => (f.severity !== 'info' || f.layer === 'pharma') && !OWNED.has(f.rule)).map((f) => ({
+  const rows: (typeof schema.findings.$inferInsert)[] = (r?.findings ?? []).filter((f) => (f.severity !== 'note' || f.layer === 'pharma') && !OWNED.has(f.rule)).map((f) => ({
     auditId: p.auditId, pageId, key: f.id, rule: f.rule, severity: f.severity, layer: f.layer, message: f.message, path: f.path,
-    why: f.why ?? null, fix: f.fix ?? null, category: VRULES[f.rule]?.category ?? null, reason: null,
-    state: keep.get(f.id) ?? (f.rule === 'gated-evidenced' || f.rule === 'approval-entity' && f.severity === 'info' ? 'mlr_pending' : 'open'),
+    why: f.why ?? null, fix: f.fix ?? null, category: f.category ?? VRULES[f.rule]?.category ?? null, reason: f.reason ?? null,
+    state: keep.get(f.id) ?? (f.pending ? 'mlr_pending' : 'open'),
   }));
   // Page-level findings: no structured data, and each missing recommended type (with its page evidence).
   // Site-wide types (Organization, WebSite) are judged on the homepage when the audit has one.

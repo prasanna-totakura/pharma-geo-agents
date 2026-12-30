@@ -52,7 +52,7 @@ export async function POST(req: Request) {
   const v = validate(g.json, { ctx });
   const live = p.existingJsonld ? validate(p.existingJsonld, { ctx }) : null;
   const issuesByType: Record<string, string[]> = {};
-  for (const f of live?.findings ?? []) if (f.layer !== 'google' && f.severity !== 'info')
+  for (const f of live?.findings ?? []) if (f.layer !== 'google' && f.severity !== 'note')
     for (const t of live!.types) if (new RegExp(`\\b${t}\\b`).test(f.message)) (issuesByType[t] ??= []).push(shortMsg(f.message));
   const states = typeStates(ctx, p.existingJsonld, issuesByType);
   const siteScope = await siteScopeOf(p.id);

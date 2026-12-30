@@ -60,7 +60,7 @@ describe('rule categories (SAMPLE DATA)', () => {
     expect(use.tier).toBeNull();
     const f = ruleFindings(ctx, '', ENV, rows).find((x) => x.path === 'Drug.description')!;
     expect(f.message).toMatch(/^Needs MLR approval/);
-    expect(f.severity).toBe('critical'); // shown as Blocked from Part D
+    expect(f.severity).toBe('blocked'); // shown as Blocked from Part D
     expect(f.state).toBe('mlr_pending');
     const drug = generate(ctx).graph.find((n) => n['@type'] === 'Drug')!;
     expect(drug.description).toBeUndefined();
@@ -81,7 +81,7 @@ describe('rule categories (SAMPLE DATA)', () => {
     const markup = ld([{ '@type': 'Drug', '@id': `${ORIGIN}/#drug`, name: 'CARDIVEX', description: 'CARDIVEX is a prescription medicine used to lower bad cholesterol.' }]);
     const f = ruleFindings(ctx, markup, ENV).find((x) => x.rule === 'rule-restricted')!;
     expect(f.path).toBe('Drug.description');
-    expect(f.severity).toBe('critical');
+    expect(f.severity).toBe('blocked');
   });
 
   it('Not allowed items are never generated, and present → Blocked', async () => {
@@ -94,7 +94,7 @@ describe('rule categories (SAMPLE DATA)', () => {
     expect(f.map((x) => x.path)).toEqual(['MedicalTrial.phase']);
     const onDrug = ruleFindings(ctx, ld([{ '@type': 'Drug', '@id': `${ORIGIN}/#drug`, name: 'CARDIVEX', indication: 'High cholesterol' }]), ENV).filter((x) => x.rule === 'rule-not-allowed');
     expect(onDrug.map((x) => x.path)).toEqual(['Drug.indication']);
-    expect([...f, ...onDrug].every((x) => x.severity === 'critical' && x.category === 'notAllowed')).toBe(true);
+    expect([...f, ...onDrug].every((x) => x.severity === 'blocked' && x.category === 'notAllowed')).toBe(true);
   });
 
   it('Brand on an unbranded disease awareness site is Not allowed', async () => {

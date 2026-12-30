@@ -14,7 +14,7 @@ const FILTERS: [string, string, (a: AuditRow) => boolean][] = [
 ];
 const scope = (a: AuditRow) => (a.mode === 'single' ? 'Single Page' : a.mode === 'list' ? 'URL List' : `${a.mode === 'sitemap' ? 'Sitemap' : 'Full Domain'} · up to ${a.pageLimit} pages`);
 const fmt = (s: string) => new Date(s).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-type M = { health: number | null; bySeverity: { critical: number; high: number }; keyTypeCoverage: number | null; opportunities: number; pages: number };
+type M = { health: number | null; bySeverity: { blocked: number; high: number }; keyTypeCoverage: number | null; opportunities: number; pages: number };
 
 export default function Audits() {
   const [rows, setRows] = useState<AuditRow[] | null>(null);
@@ -49,7 +49,7 @@ export default function Audits() {
               <div className="pname"><b><Link href={`/audits/${a.id}`}>{a.name}</Link></b><small>{a.id.slice(0, 8)} · {a.market}</small></div>
               <div className="pdom"><span className="mono">{a.host}</span><small>{scope(a)}</small></div>
               <div className="pst2"><span className={`pill ${STATUS_PILL[a.status] ?? 'n'}`}>{a.statusLabel}</span>
-                <small>{a.status === 'complete' || a.status === 'review' ? <>Health <b>{a.health == null ? '–' : `${a.health}%`}</b>{a.health === 0 && a.markupPages === 0 ? ' (no structured data found)' : ''} · {a.undecided ? `${a.undecided} open finding${a.undecided === 1 ? '' : 's'}: ${a.critical} critical, ${a.high} high` : 'no open findings'}{a.mlr ? ` · ${a.mlr} MLR` : ''}</> : a.status === 'failed' ? (a.failReason ? `Not reachable: ${a.failReason}` : 'No pages analysed') : `${a.pages} page(s) analysed`}</small></div>
+                <small>{a.status === 'complete' || a.status === 'review' ? <>Health <b>{a.health == null ? '–' : `${a.health}%`}</b>{a.health === 0 && a.markupPages === 0 ? ' (no structured data found)' : ''} · {a.undecided ? `${a.undecided} open finding${a.undecided === 1 ? '' : 's'}: ${a.blocked} blocked, ${a.high} high` : 'no open findings'}{a.mlr ? ` · ${a.mlr} MLR` : ''}</> : a.status === 'failed' ? (a.failReason ? `Not reachable: ${a.failReason}` : 'No pages analysed') : `${a.pages} page(s) analysed`}</small></div>
               <div className="pupd"><small>Updated {fmt(a.updatedAt)}</small></div>
               <Link className="btn sm" href={`/audits/${a.id}`}>{a.status === 'review' ? 'Review' : a.status === 'queued' ? 'Continue setup' : a.status === 'paused' ? 'Resume' : 'Open'}</Link>
             </li>))}</ul>)}
@@ -59,7 +59,7 @@ export default function Audits() {
             {cmp[pair[0].id] && cmp[pair[1].id] ? (() => {
               const a = cmp[pair[0].id], b = cmp[pair[1].id];
               const R: [string, number | null, number | null, number][] = [
-                ['Schema health (%)', a.health, b.health, 1], ['Critical issues', a.bySeverity.critical, b.bySeverity.critical, -1], ['High issues', a.bySeverity.high, b.bySeverity.high, -1],
+                ['Schema health (%)', a.health, b.health, 1], ['Blocked findings', a.bySeverity.blocked, b.bySeverity.blocked, -1], ['High issues', a.bySeverity.high, b.bySeverity.high, -1],
                 ['Coverage of key schema types (%)', a.keyTypeCoverage, b.keyTypeCoverage, 1], ['Schema opportunities', a.opportunities, b.opportunities, -1], ['Pages validated', a.pages, b.pages, 0]];
               return (<div className="cmpgrid"><span className="ch">Metric</span><span className="ch num">{fmt(pair[0].updatedAt)}</span><span className="ch num">{fmt(pair[1].updatedAt)}</span><span className="ch num">Change</span>
                 {R.map(([l, x, y, dir]) => { const d = x == null || y == null ? null : y - x; return [<span key={l}>{l}</span>, <span key={l + 1} className="num">{x ?? '–'}</span>, <span key={l + 2} className="num"><b>{y ?? '–'}</b></span>,

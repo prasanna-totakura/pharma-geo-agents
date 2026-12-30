@@ -29,7 +29,7 @@ describe('review workflow: decisions, MLR approval, undo, complete (SAMPLE DATA 
   it('summary: blocked safety page, health, GEO checks; Google is not part of the status', async () => {
     const s = (await auditSummary(auditId))!;
     const safety = s.pages.find((x) => x.path === '/safety')!;
-    expect(safety.status).toBe('Blocked – medical conflict');
+    expect(safety.status).toBe('Blocked');
     expect(safety.health?.pct).not.toBeNull();
     expect((safety.health?.blocked ?? 0) + (safety.health?.needsApproval ?? 0)).toBeGreaterThan(0);
     expect(s.metrics.blocked).toBeGreaterThanOrEqual(1);
@@ -50,7 +50,7 @@ describe('review workflow: decisions, MLR approval, undo, complete (SAMPLE DATA 
     const { decisionId } = await rej.json();
     expect((await db.select().from(schema.findings).where(eq(schema.findings.id, claim.id)))[0].state).toBe('mlr_rejected');
     // Still blocked: a rejection is a record, the finding resolves only on re-crawl.
-    expect((await auditSummary(auditId))!.pages.find((x) => x.id === safety.id)!.status).toBe('Blocked – medical conflict');
+    expect((await auditSummary(auditId))!.pages.find((x) => x.id === safety.id)!.status).toBe('Blocked');
     expect((await undo(req({}), p(decisionId))).status).toBe(200);
     expect((await db.select().from(schema.findings).where(eq(schema.findings.id, claim.id)))[0].state).toBe('open');
     const tech = s.findings.find((f) => f.layer !== 'pharma' && f.severity !== 'info')!;

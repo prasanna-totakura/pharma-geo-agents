@@ -42,9 +42,9 @@ export default async function Dashboard() {
           <div className="kpis dash-kpis">
             <div className="kpi hero"><span className="kl">Schema health</span><b>{m.health == null ? '–' : `${m.health}%`}</b>
               <span className="ksub">{m.health == null ? 'Not measured: no item expected' : <>{(m.healthTiers ?? []).map((t) => `${TIER_LABEL[t.tier]} ${t.score == null ? '–' : `${Math.round(t.score * 100)}%`}`).join(' · ')}</>}</span>
-              <span className={`ksub ${m.healthBlocked ? 'critical' : ''}`}><strong>Blocked: {m.healthBlocked ?? 0}</strong> (not part of the score)</span>
+              <span className={`ksub ${m.healthBlocked ? 'critical' : ''}`}><strong>Blocked items: {m.healthBlocked ?? 0}</strong> (not part of the score)</span>
               {m.health != null && <HowCalculated site={s.site} pages={s.pages.map((p) => ({ id: p.id, path: p.path, pageType: p.pageType, health: p.health }))} />}</div>
-            <div className={`kpi ${m.bySeverity.critical ? 'bad' : ''}`}><span className="kl">Critical issues</span><b>{m.bySeverity.critical}</b><span className="ksub">{m.bySeverity.high} high · {m.bySeverity.medium} medium · {m.blocked} blocked page(s)</span></div>
+            <div className={`kpi ${m.bySeverity.blocked ? 'bad' : ''}`}><span className="kl">Blocked findings</span><b>{m.bySeverity.blocked}</b><span className="ksub">{m.bySeverity.high} high · {m.bySeverity.medium} medium · {m.blocked} blocked page(s)</span></div>
             <div className="kpi"><span className="kl">Coverage of key schema types</span><b>{m.keyTypeCoverage == null ? '–' : `${m.keyTypeCoverage}%`}</b><span className="ksub">Recommended primary types present in the schema</span></div>
             <div className="kpi"><span className="kl">Decisions pending ({mlr} MLR)</span><b>{pend}</b><span className="ksub">Across audits in review</span></div>
           </div>
@@ -69,7 +69,7 @@ export default async function Dashboard() {
               const p = trend[i - 1], d = p ? a.health! - p.health! : null;
               return <div className="trow" key={a.id}><span>{fmtD(a.updatedAt)}</span><Meter v={a.health!} /><span className={`small ${d && d > 0 ? 'ok' : d && d < 0 ? 'critical' : 'muted'}`} style={{ textAlign: 'right' }}>{d == null ? '' : `${d > 0 ? '+' : ''}${d}`}</span></div>;
             })}
-            {trend.length > 1 && <p className="small muted" style={{ marginTop: 10 }}>Critical issues: {trend[0].critical} → {trend[trend.length - 1].critical} since {fmtD(trend[0].updatedAt)}.</p>}
+            {trend.length > 1 && <p className="small muted" style={{ marginTop: 10 }}>Blocked findings: {trend[0].blocked} → {trend[trend.length - 1].blocked} since {fmtD(trend[0].updatedAt)}.</p>}
           </section>
         </div>
       )}

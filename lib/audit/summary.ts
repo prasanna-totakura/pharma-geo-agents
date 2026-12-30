@@ -51,7 +51,7 @@ export async function auditSummary(auditId: string) {
     const rec = recommend(ctx);
     const present = new Set(nodesOf(parse(p.existingJsonld)).flatMap(({ n }) => typesOf(n)));
     const issuesByType: Record<string, string[]> = {};
-    for (const f of fs) if (f.layer !== 'google' && f.severity !== 'info' && !CLOSED.has(f.state) && !f.rule.startsWith('rule-') && f.rule !== 'no-markup')
+    for (const f of fs) if (f.layer !== 'google' && f.severity !== 'note' && !CLOSED.has(f.state) && !f.rule.startsWith('rule-') && f.rule !== 'no-markup')
       for (const t of present) if (new RegExp(`\\b${t}\\b`).test(f.message)) (issuesByType[t] ??= []).push(shortMsg(f.message));
     const types = typeStates(ctx, p.existingJsonld, issuesByType);
     // Approval-type entities count as a gap only once MLR has approved their source value (typeStates applies this).
@@ -64,7 +64,7 @@ export async function auditSummary(auditId: string) {
       evidence: Object.entries(p.evidence as Record<string, { value: string; selector: string; source: string; section?: string }>).map(([key, e]) => ({ key, value: e.value, selector: e.selector, source: e.source, section: e.section })),
           gated: Object.entries(p.evidence as Record<string, { value: string; source: string; note?: string; section?: string }>)
         .filter(([k, e]) => e?.value && isGated(k.split('.')[0], k.split('.')[1])).map(([key, e]) => ({ key, value: e.value, source: e.source, note: e.note, section: e.section })),
-      counts: (['critical', 'high', 'medium', 'low'] as Severity[]).map((s) => fs.filter((f) => f.severity === s && !CLOSED.has(f.state)).length),
+      counts: (['blocked', 'high', 'medium', 'low'] as Severity[]).map((s) => fs.filter((f) => f.severity === s && !CLOSED.has(f.state)).length),
     };
   });
   const site = siteHealth(pageRows.filter((p) => p.health).map((p) => ({ id: p.id, health: p.health! })));
@@ -73,19 +73,19 @@ export async function auditSummary(auditId: string) {
   const geo = geoChecks(pages, findings, urls);
   const counted = geo.filter((g) => g.state !== 'na');
   const shown = displayStatus(audit, pages.length);
-  const open = findings.filter((f) => f.severity !== 'info' && !CLOSED.has(f.state));
-  const undecided = findings.filter((f) => f.state === 'open' && f.severity !== 'info').length;
+  const open = findings.filter((f) => f.severity !== 'note' && !CLOSED.has(f.state));
+  const undecided = findings.filter((f) => f.state === 'open' && f.severity !== 'note').length;
   return {
     audit: { ...audit, displayStatus: shown, statusLabel: STATUS_LABEL[shown], failReason: shown === 'failed' ? await failReason(auditId) : null },
     urls, pages: pageRows, findings, decisions, events,
     metrics: {
       pages: pages.length, health: site.pct, healthTiers: site.tiers, healthBlocked: site.blocked + site.needsApproval, healthPages: site.pages,
       keyTypeCoverage: prim ? Math.round((have / prim) * 100) : null,
-      bySeverity: Object.fromEntries((['critical', 'high', 'medium', 'low'] as Severity[]).map((s) => [s, open.filter((f) => f.severity === s).length])),
-      blocked: pageRows.filter((p) => p.status === 'Blocked – medical conflict').length,
+      bySeverity: Object.fromEntries((['blocked', 'high', 'medium', 'low'] as Severity[]).map((s) => [s, open.filter((f) => f.severity === s).length])),
+      blocked: pageRows.filter((p) => p.status === 'Blocked').length,
       opportunities: pageRows.reduce((n, p) => n + p.missing.length, 0), noMarkup: pageRows.filter((p) => p.status === 'No schema').length,
       geo: counted.length ? Math.round((counted.filter((g) => g.state === 'pass').length / counted.length) * 100) : null, geoCounted: counted.length, geoPassed: counted.filter((g) => g.state === 'pass').length, undecided,
-      decided: findings.filter((f) => f.severity !== 'info' && f.state !== 'open').length, decidable: findings.filter((f) => f.severity !== 'info').length,
+      decided: findings.filter((f) => f.severity !== 'note' && f.state !== 'open').length, decidable: findings.filter((f) => f.severity !== 'note').length,
       mlrQueue: findings.filter((f) => f.layer === 'pharma' && (f.state === 'open' || f.state === 'mlr_pending')).length,
     },
     site, geo,

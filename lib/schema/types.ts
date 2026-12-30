@@ -1,8 +1,9 @@
 // Shared types for the schema engine (pure: no DOM, no DB).
 
-export type Severity = 'critical' | 'high' | 'medium' | 'low' | 'info';
-export const SEVERITIES: Severity[] = ['critical', 'high', 'medium', 'low', 'info'];
-export const SEVERITY_LABEL: Record<Severity, string> = { critical: 'Critical', high: 'High', medium: 'Medium', low: 'Low', info: 'Info' };
+/** Part D levels (config/rules.json severity): Blocked is a gate; Note is neutral and not counted. */
+export type Severity = 'blocked' | 'high' | 'medium' | 'low' | 'note';
+export const SEVERITIES: Severity[] = ['blocked', 'high', 'medium', 'low', 'note'];
+export const SEVERITY_LABEL: Record<Severity, string> = { blocked: 'Blocked', high: 'High', medium: 'Medium', low: 'Low', note: 'Note' };
 
 export type Layer = 'syntax' | 'vocabulary' | 'repository' | 'google' | 'pharma' | 'content' | 'relationships' | 'relevance' | 'crawl';
 export const LAYER_LABEL: Record<Layer, string> = {
@@ -60,6 +61,12 @@ export interface Finding {
   message: string;
   path: string;           // display path, e.g. "@graph › 1 › dosage"
   why?: string;
+  /** One line naming the rule category or rule ID (Part D). */
+  reason?: string;
+  /** Rule category when the check is category-based (restricted, notAllowed). */
+  category?: string | null;
+  /** A Restricted value the page shows, waiting for MLR approval. */
+  pending?: boolean;
   fix?: Fix;
 }
 

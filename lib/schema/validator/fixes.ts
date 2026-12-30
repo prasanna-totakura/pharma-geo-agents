@@ -58,7 +58,7 @@ export function applyAll(text: string, opts: ValidateOptions = {}): { text: stri
   const applied: Finding[] = [];
   for (let i = 0; i < 40; i++) {
     const r = validate(t, opts);
-    const f = r.findings.find((x) => x.fix && x.severity !== 'info');
+    const f = r.findings.find((x) => x.fix && x.severity !== 'note');
     if (!f) break;
     const t2 = applyOp(t, f.fix!.op);
     if (t2 === t) break;

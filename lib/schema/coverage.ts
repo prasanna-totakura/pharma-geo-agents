@@ -123,8 +123,8 @@ export function siteTypeOf(ctx: PageContext, markup: string): SiteType {
 }
 export const envFor = (ctx: PageContext, markup: string, siteScope = true): RuleEnv => ({ siteType: siteTypeOf(ctx, markup), siteScope, market: ctx.market });
 
-/** Legacy severity until the levels change (Part D): Blocked is shown as Critical. */
-const SEV: Record<Level, Severity> = { blocked: 'critical', high: 'high', medium: 'medium', low: 'low' };
+/** Rule-row level → finding severity (same names; Note is never raised by a rule row). */
+const SEV: Record<Level, Severity> = { blocked: 'blocked', high: 'high', medium: 'medium', low: 'low' };
 const LEVEL_LABEL: Record<Level, string> = { blocked: 'Blocked', high: 'High', medium: 'Medium', low: 'Low' };
 /** Not allowed items the validator already reports with its own rule (counted once). */
 const VALIDATOR_COVERED = new Set(['drug.na.review', 'drug.na.aggregateRating', 'dtc.na.review', 'dtc.na.rating', 'hcp.na.review', 'hcp.na.rating', 'corp.na.review', 'corp.na.rating', 'aware.na.drug', 'drug.na.pregnancyCategory']);

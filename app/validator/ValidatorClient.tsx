@@ -114,12 +114,12 @@ export function ValidatorClient({ initialText = '', initialPageId = '' }: { init
 
   const cnt = (s: string) => r?.findings.filter((f) => f.severity === s && f.layer !== 'google').length ?? 0;
   const v: [string, string, string] | null = !r || r.empty ? null : r.broken ? ['bad', 'Does not parse', 'Fix the syntax error first.'] : r.blocked ? ['bad', 'Blocked', 'Contains medical or promotional content without approved evidence.']
-    : cnt('critical') || cnt('high') ? ['warn', 'Needs fixes', 'Resolve the issues below before implementation.'] : cnt('medium') ? ['warn', 'Valid with warnings', 'Review the warnings below.'] : ['good', 'Ready for review', 'Technically valid. MLR review still applies where required.'];
+    : cnt('blocked') || cnt('high') ? ['warn', 'Needs fixes', 'Resolve the issues below before implementation.'] : cnt('medium') ? ['warn', 'Valid with warnings', 'Review the warnings below.'] : ['good', 'Ready for review', 'Technically valid. MLR review still applies where required.'];
   const h = r?.health && r.health.pct != null ? r.health : null;
   const changedFromLive = !!live && !!r?.parsed && nrmJ(live.text) !== nrmJ(text);
   const delta = changedFromLive ? markupDelta(live!.text, text) : null;
   const changed = !!before && before.text !== text;
-  const fixable = r?.findings.filter((f) => f.fix && f.severity !== 'info').length ?? 0;
+  const fixable = r?.findings.filter((f) => f.fix && f.severity !== 'note').length ?? 0;
 
   return (
     <div className="wrap">
@@ -171,7 +171,7 @@ export function ValidatorClient({ initialText = '', initialPageId = '' }: { init
                 {applied.length > 0 && <div className="warnbox"><b>Fixes applied:</b> {applied.join('; ')}. Fixes only remove, link, reformat or copy a page value.</div>}
                 <details className="more"><summary>Blocked gate: {r.blocked ? 'Blocked' : 'not blocked'}</summary><ScoreCard r={r} /></details>
               </div>
-              <div className="card"><h2>Findings</h2><FindingList findings={r.findings.filter((f) => f.severity !== 'info' || f.layer === 'pharma')} onFix={fix} busy={busy} /></div>
+              <div className="card"><h2>Findings</h2><FindingList findings={r.findings.filter((f) => f.severity !== 'note' || f.layer === 'pharma')} onFix={fix} busy={busy} /></div>
               <div className="card"><h2>Google eligibility</h2><p className="small muted">Reported separately. Never part of the score and never blocking.</p><GoogleTable r={r} /></div>
               <div className="card"><details className="more" style={{ marginTop: 0 }}><summary>How to implement</summary><ul className="small" style={{ paddingLeft: 18, marginTop: 8 }}>
                 <li>Put the JSON-LD in one <code>&lt;script type=&quot;application/ld+json&quot;&gt;</code> tag, rendered in the server HTML (not injected later by a tag manager).</li>

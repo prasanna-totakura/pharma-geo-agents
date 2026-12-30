@@ -8,7 +8,7 @@ import { displayStatus, STATUS_LABEL } from './run';
 export type AuditRow = {
   id: string; name: string; startUrl: string; host: string; mode: string; pageLimit: number; market: string; domains: string[];
   createdAt: string; updatedAt: string; status: string; statusLabel: string; pages: number;
-  critical: number; high: number; undecided: number; mlr: number; health: number | null;
+  blocked: number; high: number; undecided: number; mlr: number; health: number | null;
   /** Pages whose HTML has any JSON-LD; 0 means a 0% health is "no structured data", not a calculation fault. */
   markupPages: number; healthCorrect: number; healthExpected: number;
   /** Failed audits: the first sentence of why the site or start page could not be reached. */
@@ -39,7 +39,7 @@ export async function listAudits(limit = 200): Promise<AuditRow[]> {
       id: a.id, name: a.name, startUrl: a.startUrl, host: hostOf(a.startUrl), mode: a.mode, pageLimit: a.pageLimit,
       market: prof.market ?? 'United States', domains: prof.domains?.length ? prof.domains : [hostOf(a.startUrl)],
       createdAt: new Date(a.createdAt).toISOString(), updatedAt: new Date(a.updatedAt).toISOString(), status: st, statusLabel: STATUS_LABEL[st], pages: ps.length,
-      critical: cnt((x) => x.severity === 'critical'), high: cnt((x) => x.severity === 'high'), undecided: cnt(() => true), mlr: cnt((x) => x.layer === 'pharma'),
+      blocked: cnt((x) => x.severity === 'blocked'), high: cnt((x) => x.severity === 'high'), undecided: cnt(() => true), mlr: cnt((x) => x.layer === 'pharma'),
       health: sh && sh.expected ? sh.pct : null,
       failReason: st === 'failed' ? (() => { const b = bad.find((x) => x.auditId === a.id); return b?.reason ? firstSentence(b.reason) : null; })() : null,
       markupPages: ps.filter((p) => p.hasMarkup).length, healthCorrect: sh?.correct ?? 0, healthExpected: sh?.expected ?? 0,

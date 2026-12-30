@@ -11,10 +11,10 @@ export function ScoreCard({ r }: { r: ValidationResult }) {
       <b>{r.blocked ? 'Blocked' : r.broken ? 'Invalid' : 'Not blocked'}</b>
       <div>
         {r.blocked
-          ? <div className="critical"><strong>Blocked – medical conflict.</strong> A blocking pharma finding is open; this schema cannot be exported until it is fixed.</div>
+          ? <div className="critical"><strong>Blocked.</strong> A Blocked finding is open (a Not allowed item, a Restricted value without MLR approval, or a failed Block rule); this schema cannot be exported until it is fixed.</div>
           : r.broken ? <div className="critical">The JSON does not parse, so none of it is used.</div>
           : <div className="small">No blocking pharma finding.</div>}
-        <div className="small muted">{n('critical')} critical · {n('high')} high · {n('medium')} medium · {n('low')} low</div>
+        <div className="small muted">{n('blocked')} blocked · {n('high')} high · {n('medium')} medium · {n('low')} low</div>
       </div>
     </div>
   );

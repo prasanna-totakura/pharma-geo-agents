@@ -14,7 +14,7 @@ export default async function Report({ params }: { params: Promise<{ id: string 
   if (!s) notFound();
   const d = await drafts(id);
   const m = s.metrics;
-  const top = s.findings.filter((f) => f.severity === 'critical' || f.severity === 'high').filter((f) => !['resolved', 'accepted', 'mlr_approved'].includes(f.state));
+  const top = s.findings.filter((f) => f.severity === 'blocked' || f.severity === 'high').filter((f) => !['resolved', 'accepted', 'mlr_approved'].includes(f.state));
   return (
     <div className="wrap report">
       <div className="ph noprint"><div className="crumb"><Link href={`/audits/${id}`}>← Back to audit</Link></div></div>
@@ -27,7 +27,7 @@ export default async function Report({ params }: { params: Promise<{ id: string 
         <div className="kpi"><span className="kl">Schema health</span><b>{m.health == null ? '–' : `${m.health}%`}</b><span className="ksub">{m.healthTiers.map((t) => `${t.tier === 'must' ? 'Must-have' : t.tier === 'should' ? 'Should-have' : 'Optional'} ${t.score == null ? '–' : `${Math.round(t.score * 100)}%`}`).join(' · ')} · Blocked {m.healthBlocked}</span></div>
         <div className="kpi"><span className="kl">Key-type coverage</span><b>{m.keyTypeCoverage}%</b></div>
         <div className={`kpi ${m.blocked ? 'bad' : ''}`}><span className="kl">Blocked pages</span><b>{m.blocked}</b><span className="ksub">of {m.pages}</span></div>
-        <div className={`kpi ${m.bySeverity.critical ? 'bad' : ''}`}><span className="kl">Critical / high</span><b>{m.bySeverity.critical} / {m.bySeverity.high}</b></div>
+        <div className={`kpi ${m.bySeverity.blocked ? 'bad' : ''}`}><span className="kl">Blocked / high</span><b>{m.bySeverity.blocked} / {m.bySeverity.high}</b></div>
         <div className="kpi"><span className="kl">GEO readiness</span><b>{m.geo == null ? '–' : `${m.geo}%`}</b></div>
       </div>
       <p className="small muted">Schema health = Σ tier score × weight: Must-have 60, Should-have 30, Optional 10 (from config/rules.json). Tier score = correct ÷ expected items in that tier; a tier with nothing expected drops out and its weight is shared by the others. The website score is the average of the page scores. Blocked items (Not allowed present, Restricted without MLR approval) are a gate shown next to the score, not part of it. Google rich-result eligibility is reported separately and is not scored.</p>

@@ -48,8 +48,9 @@ describe('batched audit: pause / resume keeps completed work (SAMPLE DATA site)'
     expect(sh.tiers).toHaveLength(3);
     expect(sh.blocked + sh.needsApproval).toBeGreaterThan(0);
     const f = await db.select().from(schema.findings).where(eq(schema.findings.pageId, safety.id));
-    const crit = f.filter((x) => x.severity === 'critical' && x.layer === 'pharma');
-    expect(crit.filter((x) => !x.rule.startsWith('rule-')).map((x) => x.rule).sort()).toEqual(['claim', 'off-label']);
+    const crit = f.filter((x) => x.severity === 'blocked' && x.layer === 'pharma');
+    expect(crit.map((x) => x.rule)).toEqual(expect.arrayContaining(['claim', 'off-label']));
+    expect(f.every((x) => x.reason)).toBe(true); // every finding names its category or rule ID
     // Visible label text with no MLR approval: Blocked, "Needs MLR approval", queued for MLR (rule categories).
     for (const x of crit.filter((y) => y.rule === 'rule-mlr')) { expect(x.category).toBe('restricted'); expect(x.state).toBe('mlr_pending'); expect(x.message).toMatch(/^Needs MLR approval/); }
   });

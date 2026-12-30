@@ -96,9 +96,9 @@ describe('library rules in the validator (SAMPLE DATA)', () => {
   beforeAll(async () => { ctx = await ctxFor(BRAND_PAGE, '/cardivex', 'Branded medicine'); });
   const rules = (json: unknown, c: PageContext = ctx) => validate(JSON.stringify(json), { ctx: c }).findings.map((f) => `${f.rule}:${f.severity}`);
 
-  it('R2 fair balance: indication without risk is critical and blocks', () => {
+  it('R2 fair balance: indication without risk fails a Block rule', () => {
     const r = validate(JSON.stringify({ '@context': 'https://schema.org', '@graph': [{ '@type': 'MedicalTherapy', name: 'CARDIVEX therapy', indication: { '@type': 'ApprovedIndication', name: 'used to lower bad cholesterol' } }] }), { ctx });
-    expect(r.findings.some((f) => f.rule === 'fair-balance' && f.severity === 'critical')).toBe(true);
+    expect(r.findings.some((f) => f.rule === 'fair-balance' && f.severity === 'blocked')).toBe(true);
     expect(r.blocked).toBe(true);
     const ok = rules({ '@context': 'https://schema.org', '@graph': [{ '@type': 'MedicalTherapy', name: 'CARDIVEX therapy', indication: { '@type': 'ApprovedIndication', name: 'x' }, seriousAdverseOutcome: { '@type': 'MedicalEntity', name: 'y' } }] });
     expect(ok.some((r) => r.startsWith('fair-balance'))).toBe(false);
@@ -107,18 +107,19 @@ describe('library rules in the validator (SAMPLE DATA)', () => {
   it('R6 no ratings on an Rx Drug, with a remove fix', () => {
     const r = validate(JSON.stringify({ '@context': 'https://schema.org', '@type': 'Drug', name: 'CARDIVEX', prescriptionStatus: 'https://schema.org/PrescriptionOnly', aggregateRating: { '@type': 'AggregateRating', ratingValue: 5 } }), { ctx });
     const f = r.findings.find((x) => x.rule === 'rx-rating');
-    expect(f?.severity).toBe('critical');
+    expect(f?.severity).toBe('blocked');
+    expect(f?.reason).toMatch(/Not allowed here \(RULE-NO-RATING-RX/);
     expect(f?.fix?.op.kind).toBe('remove');
   });
 
   it('R4 no Drug on an unbranded disease page', async () => {
     const c = await ctxFor('<html><head><title>High cholesterol</title></head><body><h1>Understanding high cholesterol</h1><p>Text.</p></body></html>', '/understanding', 'Disease education', { brand: '' });
-    expect(rules({ '@context': 'https://schema.org', '@type': 'Drug', name: 'Cardivex' }, c)).toContain('unbranded-drug:critical');
+    expect(rules({ '@context': 'https://schema.org', '@type': 'Drug', name: 'Cardivex' }, c)).toContain('unbranded-drug:blocked');
   });
 
   it('R9 AE contact: reported when the page shows an AE line and the Organization has none', () => {
-    expect(rules({ '@context': 'https://schema.org', '@type': 'Organization', name: 'Sample Pharma Inc.', url: `${ORIGIN}/` })).toContain('ae-contact:medium');
-    expect(rules({ '@context': 'https://schema.org', '@type': 'Organization', name: 'Sample Pharma Inc.', url: `${ORIGIN}/`, contactPoint: { '@type': 'ContactPoint', contactType: 'adverse event reporting', telephone: '1-800-555-0100' } })).not.toContain('ae-contact:medium');
+    expect(rules({ '@context': 'https://schema.org', '@type': 'Organization', name: 'Sample Pharma Inc.', url: `${ORIGIN}/` })).toContain('ae-contact:blocked');
+    expect(rules({ '@context': 'https://schema.org', '@type': 'Organization', name: 'Sample Pharma Inc.', url: `${ORIGIN}/`, contactPoint: { '@type': 'ContactPoint', contactType: 'adverse event reporting', telephone: '1-800-555-0100' } })).not.toContain('ae-contact:blocked');
   });
 });
 

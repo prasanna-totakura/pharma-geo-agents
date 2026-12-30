@@ -130,7 +130,7 @@ export default function AuditClient({ id }: { id: string }) {
   const failed = status === 'failed';
   const editable = a.status !== 'complete';
   const validated = s.pages.length > 0 && ['review', 'complete'].includes(a.status);
-  const allF = s.findings.filter((f: any) => f.severity !== 'info' || f.layer === 'pharma');
+  const allF = s.findings.filter((f: any) => f.severity !== 'note' || f.layer === 'pharma');
   const findings = allF.filter((f: any) => sevFilter === 'all' || f.severity === sevFilter);
   const pageOf = (pid: string) => s.pages.find((p: any) => p.id === pid);
   const activeDecision = (fid: string) => [...s.decisions].reverse().find((d: any) => d.findingId === fid && !d.undone);
@@ -206,9 +206,9 @@ export default function AuditClient({ id }: { id: string }) {
         <div className="kpis">
           <div className="kpi hero"><b data-testid="kpi-health">{m.health == null ? '–' : `${m.health}%`}</b><span className="kl">Schema health score</span>
             <span className="ksub">{m.health == null ? 'Not measured: no item expected on the analysed pages' : <>{(m.healthTiers ?? []).map((t: any) => `${TIER_LABEL[t.tier as 'must']} ${t.score == null ? '–' : `${Math.round(t.score * 100)}%`}`).join(' · ')} · average of {m.healthPages} page{m.healthPages === 1 ? '' : 's'}</>}</span>
-            <span className={`ksub ${m.healthBlocked ? 'critical' : ''}`}><strong>Blocked: {m.healthBlocked ?? 0}</strong> (not part of the score)</span>
+            <span className={`ksub ${m.healthBlocked ? 'critical' : ''}`}><strong>Blocked items: {m.healthBlocked ?? 0}</strong> (not part of the score)</span>
             {m.health != null && <HowCalculated site={s.site} pages={s.pages.map((p: any) => ({ id: p.id, path: p.path, pageType: p.pageType, health: p.health }))} />}</div>
-          <div className={`kpi ${m.bySeverity.critical ? 'bad' : ''}`}><b>{m.bySeverity.critical}</b><span className="kl">Critical issues</span><span className="ksub">{m.bySeverity.high} high · {m.bySeverity.medium} medium · {m.blocked} blocked page(s)</span></div>
+          <div className={`kpi ${m.bySeverity.blocked ? 'bad' : ''}`}><b>{m.bySeverity.blocked}</b><span className="kl">Blocked findings</span><span className="ksub">{m.bySeverity.high} high · {m.bySeverity.medium} medium · {m.blocked} blocked page(s)</span></div>
           <div className="kpi"><b>{m.keyTypeCoverage == null ? '–' : `${m.keyTypeCoverage}%`}</b><span className="kl">Coverage of key schema types</span><span className="ksub">Recommended primary types present</span></div>
           <div className="kpi"><b>{s.pages.length ? m.opportunities : '–'}</b><span className="kl">Schema opportunities</span><span className="ksub">Missing recommended types</span></div>
           <div className="kpi"><b>{s.pages.length}</b><span className="kl">Pages validated</span><span className="ksub">{excluded} excluded · GEO {m.geo == null ? '–' : `${m.geo}%`}</span></div>
@@ -254,7 +254,7 @@ export default function AuditClient({ id }: { id: string }) {
               </div>
               <div className="revbar"><div className="bar"><u style={{ width: `${m.decidable ? Math.round((m.decided / m.decidable) * 100) : 100}%` }} /></div><span className="small"><b>{m.decided} of {m.decidable}</b> decisions recorded · {m.mlrQueue} awaiting MLR</span></div>
               <div className="seg" style={{ margin: '8px 0' }}>
-                {(['all', 'critical', 'high', 'medium', 'low'] as const).map((k) => <button key={k} className={sevFilter === k ? 'on' : ''} onClick={() => setSevFilter(k)}>{k === 'all' ? 'All' : SEVERITY_LABEL[k]}</button>)}
+                {(['all', 'blocked', 'high', 'medium', 'low'] as const).map((k) => <button key={k} className={sevFilter === k ? 'on' : ''} onClick={() => setSevFilter(k)}>{k === 'all' ? 'All' : SEVERITY_LABEL[k]}</button>)}
               </div>
               {!findings.length ? <div className="empty">No findings{sevFilter !== 'all' ? ' at this severity' : ''}.</div> : <>
                 {mlrF.length > 0 && <><h3 className="fgrp">Requires MLR approval <span>{mlrF.length}</span></h3>{mlrF.map((f: any) => <FindingRow key={f.id} f={f} />)}</>}
@@ -313,7 +313,7 @@ export default function AuditClient({ id }: { id: string }) {
       </details>
 
       {drawer && pageOf(drawer.pid) && <PageDrawer p={pageOf(drawer.pid)} tab={drawer.tab} setTab={(t) => setDrawer({ ...drawer, tab: t })} onClose={() => setDrawer(null)}
-        findings={s.findings.filter((f: any) => f.pageId === drawer.pid && (f.severity !== 'info' || f.layer === 'pharma'))} editable={editable} setType={setType} approve={approve} />}
+        findings={s.findings.filter((f: any) => f.pageId === drawer.pid && (f.severity !== 'note' || f.layer === 'pharma'))} editable={editable} setType={setType} approve={approve} />}
       {confirm && <Modal title={confirm.title} onClose={() => setConfirm(null)} actions={<><button className="btn" onClick={() => setConfirm(null)}>Cancel</button><button className="btn pri" onClick={confirm.fn}>{confirm.label}</button></>}><p>{confirm.body}</p></Modal>}
     </div>
   );

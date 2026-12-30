@@ -4,13 +4,13 @@ import { applyAll, applyFix } from '@/lib/schema/validator/fixes';
 import { CLAIM_RE, DISEASE_RE } from '@/lib/schema/repository.config';
 import { CARDIVEX_JSON, SAFETY_PAGE } from './fixtures/cardivex';
 
-const brief = (r: ReturnType<typeof validate>) => r.findings.filter((f) => f.severity !== 'info').map((f) => `${f.severity}/${f.layer}/${f.rule}`);
+const brief = (r: ReturnType<typeof validate>) => r.findings.filter((f) => f.severity !== 'note').map((f) => `${f.severity}/${f.layer}/${f.rule}`);
 
 describe('validator: Cardivex worked example (validator skill)', () => {
-  it('without page context: exactly four findings, buckets 100/50/50/0/75, score 49, Blocked', () => {
+  it('without page context: exactly four findings, Blocked (Part D levels)', () => {
     const r = validate(CARDIVEX_JSON);
     expect(brief(r)).toEqual([
-      'critical/pharma/claim',
+      'blocked/pharma/claim',
       'high/vocabulary/prop-not-allowed',
       'high/repository/repo-required',
       'medium/relationships/manufacturer-text',
@@ -24,8 +24,9 @@ describe('validator: Cardivex worked example (validator skill)', () => {
 
   it('with the safety page as context: off-label also fires (all checks per value); Blocked', () => {
     const r = validate(CARDIVEX_JSON, { ctx: SAFETY_PAGE });
-    const crit = r.findings.filter((f) => f.severity === 'critical' && f.layer === 'pharma').map((f) => f.rule);
-    expect(crit.sort()).toEqual(['claim', 'off-label']);
+    const crit = r.findings.filter((f) => f.severity === 'blocked' && f.layer === 'pharma').map((f) => f.rule);
+    expect(crit).toEqual(expect.arrayContaining(['claim', 'off-label']));
+    expect(r.findings.find((f) => f.rule === 'off-label')!.reason).toMatch(/^Blocked – .* fails RULE-ONLABEL/);
     expect(r.findings.find((f) => f.rule === 'off-label')!.message).toMatch(/blood pressure/);
     expect(r.blocked).toBe(true);
   });
@@ -46,11 +47,12 @@ describe('validator: Cardivex worked example (validator skill)', () => {
 });
 
 describe('validator: other layers', () => {
-  it('invalid JSON with trailing comma: critical, broken, fix removes commas', () => {
+  it('invalid JSON with trailing comma: High (technical), broken, fix removes commas', () => {
     const bad = '{"@context":"https://schema.org","@type":"Drug","name":"X",}';
     const r = validate(bad);
     expect(r.broken).toBe(true);
-    expect(r.findings[0].severity).toBe('critical');
+    expect(r.findings[0].severity).toBe('high');
+    expect(r.findings[0].reason).toMatch(/validator check “json-invalid”/);
     const f = r.findings[0];
     expect(f.fix?.op.kind).toBe('removeTrailingCommas');
     expect(validate(applyFix(bad, f.id).text).broken).toBe(false);
@@ -74,21 +76,25 @@ describe('validator: other layers', () => {
     expect(r2.findings.some((f) => f.rule === 'rx-commercial')).toBe(false);
   });
 
-  it('gated property: critical without evidence, info (MLR review) with evidence', () => {
+  it('gated property: Blocked without evidence (Guardrail R1); Blocked "needs MLR approval" with evidence', () => {
     const d = { '@context': 'https://schema.org', '@type': 'Drug', name: 'Cardivex', nonProprietaryName: 'x', activeIngredient: 'x', warning: 'Do not take Cardivex if you have active liver disease.' };
-    expect(validate(JSON.stringify(d)).findings.find((f) => f.rule === 'gated-unsupported')?.severity).toBe('critical');
+    expect(validate(JSON.stringify(d)).findings.find((f) => f.rule === 'gated-unsupported')?.severity).toBe('blocked');
     const ctx = { ...SAFETY_PAGE, evidence: { ...SAFETY_PAGE.evidence, 'Drug.warning': { value: d.warning, selector: 'section.isi p', source: 'detected' as const } } };
     const r = validate(JSON.stringify(d), { ctx });
-    expect(r.findings.find((f) => f.rule === 'gated-evidenced')?.severity).toBe('info');
+    const ge = r.findings.find((f) => f.rule === 'gated-evidenced')!;
+    expect(ge.severity).toBe('blocked');
+    expect(ge.pending).toBe(true);
+    expect(ge.reason).toMatch(/^Blocked \(needs MLR approval\) – warning is a Restricted property/);
     expect(r.findings.some((f) => f.rule === 'gated-unsupported')).toBe(false);
   });
 
-  it('hidden FAQ question is high and removable', () => {
+  it('hidden FAQ question fails RULE-VISIBLE-PARITY: Blocked, removable', () => {
     const faq = { '@context': 'https://schema.org', '@type': 'FAQPage', name: 'Important Safety Information', url: SAFETY_PAGE.url,
       mainEntity: [{ '@type': 'Question', name: 'Can I stop taking Cardivex whenever I like?', acceptedAnswer: { '@type': 'Answer', text: 'Ask your doctor.' } }] };
     const r = validate(JSON.stringify(faq), { ctx: SAFETY_PAGE });
     const f = r.findings.find((x) => x.rule === 'question-hidden')!;
-    expect(f.severity).toBe('high');
+    expect(f.severity).toBe('blocked');
+    expect(f.reason).toMatch(/RULE-VISIBLE-PARITY/);
     expect(JSON.parse(applyFix(JSON.stringify(faq), f.id, { ctx: SAFETY_PAGE }).text).mainEntity).toEqual([]);
   });
 
@@ -100,7 +106,8 @@ describe('validator: other layers', () => {
     ] };
     const r = validate(JSON.stringify(g));
     const f = r.findings.find((x) => x.rule === 'id-conflict')!;
-    expect(f.severity).toBe('high');
+    expect(f.severity).toBe('medium'); // RULE-ID-OWNERSHIP is a Warn rule
+    expect(f.reason).toMatch(/RULE-ID-OWNERSHIP.*Warn rule/);
     expect(r.findings.some((x) => x.rule === 'ref-dangling')).toBe(true);
     const merged = JSON.parse(applyFix(JSON.stringify(g), f.id).text);
     expect(merged['@graph'].filter((n: { '@type': string }) => n['@type'] === 'Organization').length).toBe(1);

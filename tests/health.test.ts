@@ -70,9 +70,11 @@ describe('schema health: weighted tiers (Part C)', () => {
 describe('page status order (first match wins)', () => {
   const f = (layer: string, severity: string) => ({ layer, severity }) as never;
   it.each([
-    [[f('pharma', 'critical'), f('syntax', 'critical')], false, 'Blocked – medical conflict'],
+    [[f('pharma', 'blocked'), f('syntax', 'high')], false, 'Blocked'],
+    [[f('content', 'blocked')], true, 'Blocked'],
     [[], false, 'No schema'],
-    [[f('syntax', 'critical'), f('vocabulary', 'high')], true, 'Critical errors'],
+    [[f('google', 'blocked')], true, 'Healthy'],
+    [[f('relationships', 'note')], true, 'Healthy'],
     [[f('vocabulary', 'high'), f('content', 'medium')], true, 'Needs work'],
     [[f('content', 'medium')], true, 'Minor issues'],
     [[f('relationships', 'low')], true, 'Healthy'],

@@ -15,6 +15,13 @@
       "when": 1798633878959,
       "tag": "0001_rule_categories",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798634552453,
+      "tag": "0002_severity_levels",
+      "breakpoints": true
     }
   ]
 }

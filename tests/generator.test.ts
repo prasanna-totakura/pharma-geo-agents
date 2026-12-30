@@ -52,8 +52,8 @@ describe('generator on the fixture site (SAMPLE DATA)', () => {
     const g2 = generate(ctx);
     expect(byType(g2.json, 'Drug')[0].warning).toMatch(/liver/);
     const v = validate(g2.json, { ctx });
-    expect(v.findings.find((f) => f.rule === 'gated-evidenced')?.severity).toBe('info');
-    expect(v.blocked).toBe(false);
+    expect(v.findings.some((f) => f.rule === 'gated-evidenced' || f.rule === 'gated-unsupported')).toBe(false); // approved source: not flagged
+    expect(v.findings.filter((f) => f.severity === 'blocked' && f.rule.startsWith('gated'))).toEqual([]);
   });
 
   it('never outputs empty entities or Product/Offer; strengths nest as DrugStrength', () => {
@@ -77,7 +77,7 @@ describe('generator on the fixture site (SAMPLE DATA)', () => {
     for (const p of ['/', '/safety', '/faq', '/savings', '/hcp/dosing']) {
       const ctx = ctxOf(pages[p], site.origin, pages['/'].finalUrl);
       const v = validate(generate(ctx).json, { ctx });
-      const bad = v.findings.filter((f) => (f.severity === 'critical' || f.severity === 'high') && f.layer !== 'google');
+      const bad = v.findings.filter((f) => (f.severity === 'blocked' || f.severity === 'high') && f.layer !== 'google');
       expect({ p, bad: bad.map((f) => f.message) }).toEqual({ p, bad: [] });
       expect(v.blocked).toBe(false);
     }

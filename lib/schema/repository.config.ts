@@ -164,12 +164,12 @@ export const GUIDANCE: Record<string, string> = {
 
 /** Library guardrails and rules the validator enforces: [library reference, validator rule, check, severity here]. */
 export const LIBRARY_RULES: ReadonlyArray<readonly [string, string, string, string]> = [
-  ['R1 · RULE-VISIBLE-PARITY', 'text-not-visible', 'Every value in the schema must be visible on the page.', 'Medium (Critical for medical statements: off-label)'],
-  ['R2 · RULE-FAIR-BALANCE', 'fair-balance', 'A node carrying benefit (indication) needs risk (warning, contraindication or adverse outcome) on the same page.', 'Critical (blocks)'],
-  ['R4 · RULE-NO-PRODUCT', 'unbranded-drug', 'No Drug node on an unbranded disease page (no brand visible).', 'Critical (blocks)'],
-  ['R6 · RULE-NO-RATING-RX', 'rx-rating', 'No Review or AggregateRating on a prescription Drug.', 'Critical (blocks)'],
-  ['R7 · project rule', 'rx-commercial', 'No Product or Offer on prescription-medicine pages.', 'Critical (blocks)'],
-  ['R9 · RULE-AE-CONTACT', 'ae-contact', 'An adverse event reporting line shown on the page belongs on the Organization as a ContactPoint.', 'Medium (site-level gap, not a false claim)'],
+  ['R1 · RULE-VISIBLE-PARITY', 'text-not-visible', 'Every value in the schema must be visible on the page.', 'Blocked (Block rule)'],
+  ['R2 · RULE-FAIR-BALANCE', 'fair-balance', 'A node carrying benefit (approved use) needs risk (warning, contraindication or adverse outcome) on the same page.', 'Blocked (Block rule)'],
+  ['R4 · RULE-NO-PRODUCT', 'unbranded-drug', 'No Drug node on an unbranded disease page (no brand visible).', 'Blocked (Block rule)'],
+  ['R6 · RULE-NO-RATING-RX', 'rx-rating', 'No Review or AggregateRating on a prescription Drug.', 'Blocked (Block rule)'],
+  ['R7 · project rule', 'rx-commercial', 'No Product or Offer on prescription-medicine pages.', 'Blocked (RULE-NO-PRODUCT, Block rule)'],
+  ['R9 · RULE-AE-CONTACT', 'ae-contact', 'An adverse event reporting line shown on the page belongs on the Organization as a ContactPoint.', 'Blocked (Block rule)'],
 ];
 
 /** Gated property, or a gated field of an approval-type entity (e.g. ApprovedIndication.name). */

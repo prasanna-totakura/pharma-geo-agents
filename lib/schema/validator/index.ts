@@ -8,7 +8,8 @@ import { extractScript, isRef, nodesOf, showPath, topNodes, typesOf, type JsonOb
 import { orgId } from '../ids';
 import { nrm, short, tokensIn, valuesAgree } from '../text';
 import { isBlocking, sortFindings } from '../score';
-import type { Finding, Fix, GoogleRow, Layer, PageContext, Severity, ValidationResult } from '../types';
+import type { Finding, Fix, GoogleRow, Layer, PageContext, ValidationResult } from '../types';
+import { validatorCategory, validatorLevel, validatorReason, type CheckLevel } from '../severity';
 import { M, type Msg } from '../messages';
 
 export const REVIEW_NOTE =
@@ -48,11 +49,17 @@ export function validate(text: string, opts: ValidateOptions = {}): ValidationRe
   const google: GoogleRow[] = [];
   const typesSeen: string[] = [];
   const idCount = new Map<string, number>();
-  const add = (rule: string, severity: Severity, layer: Layer, msg: Msg, path: Path | null, fix?: Fix, why?: string) => {
+  const add = (rule: string, check: CheckLevel, layer: Layer, msg: Msg, path: Path | null, fix?: Fix, why?: string) => {
     const base = `${rule}:${path ? path.join('.') : ''}`;
     const n = idCount.get(base) ?? 0;
     idCount.set(base, n + 1);
-    findings.push({ id: n ? `${base}#${n}` : base, rule, severity, layer, message: msg.message, path: path ? showPath(path) : '', fix, why: why ?? msg.why });
+    const severity = validatorLevel(rule, check);
+    // A Restricted value the page shows (gated-evidenced, evidenced approval entity): Blocked, waiting for MLR approval.
+    const pending = rule === 'gated-evidenced' || (rule === 'approval-entity' && check === 'info');
+    const strs = (path ?? []).filter((x): x is string => typeof x === 'string' && !x.startsWith('@'));
+    const subject = strs.length ? strs[strs.length - 1] : '';
+    findings.push({ id: n ? `${base}#${n}` : base, rule, severity, layer, message: msg.message, path: path ? showPath(path) : '', fix, why: why ?? msg.why,
+      reason: validatorReason(rule, severity, layer, subject || (rule === 'approval-entity' ? msg.message.split(' ')[1] : ''), pending), category: validatorCategory(rule), pending });
   };
   const finish = (parsed: unknown, broken: boolean): ValidationResult => {
     return {
@@ -172,7 +179,9 @@ export function validate(text: string, opts: ValidateOptions = {}): ValidationRe
 
       if (isGated(primary ?? '', k)) {
         const ev = primary ? pageEvidence(ctx, `${primary}.${k}`) : undefined;
-        if (ev) add('gated-evidenced', 'info', 'pharma', M.gatedEvidenced(k, primary!), kp);
+        // An approved source clears the gate; visible text without approval is Blocked until MLR approves it.
+        if (ev?.source === 'approved') { /* approved label text: nothing to flag */ }
+        else if (ev) add('gated-evidenced', 'info', 'pharma', M.gatedEvidenced(k, primary!), kp);
         else {
           criticalOnValue = true;
           add('gated-unsupported', 'critical', 'pharma', M.gatedUnsupported(k, primary ?? 'this entity'), kp,

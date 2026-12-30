@@ -22,7 +22,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const pharma = f.layer === 'pharma';
   if (pharma && !b.data.kind.startsWith('mlr_')) return NextResponse.json({ error: 'Pharma findings need an MLR decision (approve or reject).' }, { status: 400 });
   if (!pharma && b.data.kind.startsWith('mlr_')) return NextResponse.json({ error: 'MLR decisions apply to pharma findings only.' }, { status: 400 });
-  if (pharma && f.severity === 'critical' && b.data.kind === 'mlr_approve' && !b.data.note?.trim()) return NextResponse.json({ error: 'Approving a critical pharma finding needs a note (approval reference).' }, { status: 400 });
+  if (pharma && f.severity === 'blocked' && b.data.kind === 'mlr_approve' && !b.data.note?.trim()) return NextResponse.json({ error: 'Approving a Blocked pharma finding needs a note (approval reference).' }, { status: 400 });
   const [d] = await db.insert(schema.decisions).values({ auditId: f.auditId, pageId: f.pageId, findingId: f.id, kind: b.data.kind, payload: { from: f.state, to: NEXT[b.data.kind], note: b.data.note ?? '', rule: f.rule } }).returning();
   await db.update(schema.findings).set({ state: NEXT[b.data.kind] }).where(eq(schema.findings.id, id));
   await logEvent(f.auditId, `Decision: ${b.data.kind.replace('_', ' ')} on ${f.rule}.`);

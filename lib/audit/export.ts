@@ -55,7 +55,7 @@ const STATE: Record<string, string> = { open: 'No decision', confirmed: 'Confirm
 export async function findingsCsv(auditId: string) {
   const s = (await auditSummary(auditId))!;
   const rows = [['Page URL', 'Page type', 'Page status', 'Schema health %', 'Blocked items', 'Severity', 'Layer', 'Rule', 'Finding', 'Path', 'Why it matters', 'Decision']];
-  for (const f of s.findings.filter((x) => x.severity !== 'info' || x.layer === 'pharma')) {
+  for (const f of s.findings.filter((x) => x.severity !== 'note' || x.layer === 'pharma')) {
     const p = s.pages.find((x) => x.id === f.pageId)!;
     rows.push([p.url, p.pageType, p.status, p.health?.pct == null ? '' : String(p.health.pct), p.health ? String(p.health.blocked + p.health.needsApproval) : '', SEVERITY_LABEL[f.severity as Severity], LAYER_LABEL[f.layer as Layer], f.rule, f.message, f.path, f.why ?? '', STATE[f.state] ?? f.state]);
   }
@@ -80,16 +80,16 @@ export async function workbook(auditId: string): Promise<Buffer> {
   ([
     ['Audit', s.audit.name], ['Start URL', s.audit.startUrl], ['Status', s.audit.statusLabel], ['Exported', new Date().toISOString()],
     ['Schema health (weighted: Must-have 60, Should-have 30, Optional 10)', m.health == null ? 'Not measured' : `${m.health}% (${m.healthTiers.map((t) => `${t.tier} ${t.score == null ? '–' : `${Math.round(t.score * 100)}%`}`).join(', ')}; Blocked ${m.healthBlocked})`],
-    ['Key-type coverage', `${m.keyTypeCoverage}%`], ['Pages analysed', m.pages], ['Blocked pages (open critical pharma finding)', m.blocked],
-    ['Open findings', `${m.bySeverity.critical} critical · ${m.bySeverity.high} high · ${m.bySeverity.medium} medium · ${m.bySeverity.low} low`],
+    ['Key-type coverage', `${m.keyTypeCoverage}%`], ['Pages analysed', m.pages], ['Blocked pages (open Blocked finding)', m.blocked],
+    ['Open findings', `${m.bySeverity.blocked} blocked · ${m.bySeverity.high} high · ${m.bySeverity.medium} medium · ${m.bySeverity.low} low`],
     ['GEO readiness checks passed', m.geo == null ? 'Not applicable' : `${m.geo}% (${m.geoPassed} of ${m.geoCounted} applicable checks)`], ['MLR queue', m.mlrQueue],
     ['Score', 'Schema health = Σ tier score × weight (Must-have 60, Should-have 30, Optional 10; tier score = correct ÷ expected; an empty tier\'s weight is shared by the others). Website score = average of the page scores. Blocked items are a gate shown next to the score, not part of it. Google eligibility is reported separately and not scored.'],
     ['Review', REVIEW_NOTE],
   ] as [string, unknown][]).forEach((r) => sum.addRow(r.map(txt)));
-  const pg = sheet('Pages', [['URL', 60], ['Page type', 22], ['Audience', 12], ['Status', 26], ['Schema health %', 16], ['Blocked items', 14], ['Present types', 40], ['Missing types', 40], ['Critical', 9], ['High', 9], ['Medium', 9], ['Low', 9]]);
+  const pg = sheet('Pages', [['URL', 60], ['Page type', 22], ['Audience', 12], ['Status', 26], ['Schema health %', 16], ['Blocked items', 14], ['Present types', 40], ['Missing types', 40], ['Blocked', 9], ['High', 9], ['Medium', 9], ['Low', 9]]);
   for (const p of s.pages) pg.addRow([p.url, p.pageType, p.audience, p.status, p.health?.pct ?? '', p.health ? p.health.blocked + p.health.needsApproval : '', p.present.join(', '), p.missing.join(', '), ...p.counts].map((v) => (typeof v === 'number' ? v : txt(v))));
   const fs = sheet('Findings', [['URL', 50], ['Severity', 10], ['Layer', 22], ['Rule', 18], ['Finding', 70], ['Path', 30], ['Why', 60], ['Decision', 20]]);
-  for (const f of s.findings.filter((x) => x.severity !== 'info' || x.layer === 'pharma')) fs.addRow([s.pages.find((p) => p.id === f.pageId)?.url, SEVERITY_LABEL[f.severity as Severity], LAYER_LABEL[f.layer as Layer], f.rule, f.message, f.path, f.why, STATE[f.state] ?? f.state].map(txt));
+  for (const f of s.findings.filter((x) => x.severity !== 'note' || x.layer === 'pharma')) fs.addRow([s.pages.find((p) => p.id === f.pageId)?.url, SEVERITY_LABEL[f.severity as Severity], LAYER_LABEL[f.layer as Layer], f.rule, f.message, f.path, f.why, STATE[f.state] ?? f.state].map(txt));
   const hs = sheet('Schema health', [['URL', 50], ['Property', 34], ['Expected (evidence)', 60], ['Evidence source', 30], ['Found in the schema', 40], ['State', 10]]);
   for (const p of s.pages) for (const r of p.health?.rows ?? []) hs.addRow([p.url, `${r.type}.${r.prop}`, r.value, r.source, r.found, r.state].map(txt));
   const gq = sheet('MLR queue', [['URL', 50], ['Property', 30], ['Value found on page', 80], ['Source section', 30], ['Status', 18]]);

@@ -34,7 +34,7 @@ describe('exports (SAMPLE DATA site)', () => {
     const csv = await findingsCsv(id);
     expect(csv.split('\r\n')[0]).toMatch(/Human review required/);
     expect(csv).toMatch(/Severity,Layer,Rule/);
-    expect(csv).toMatch(/Critical,Pharma/);
+    expect(csv).toMatch(/Blocked,Pharma/);
     expect(csv.split('\r\n').every((l) => !/(^|,)[=+@]/.test(l))).toBe(true);
   });
 
