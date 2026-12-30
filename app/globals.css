@@ -421,3 +421,15 @@ td,th{overflow-wrap:anywhere}
 .repo-props .t{white-space:nowrap;overflow-wrap:normal}
 .tag.fix{display:inline-block;padding:2px 9px;border-bottom:0;gap:0;grid-template-columns:none}
 .finding .g{min-width:0;overflow-wrap:anywhere}
+
+/* Part C: weighted score tiers and the Blocked gate */
+.tiers{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:4px 0 14px}
+.tiers>div{border:1px solid var(--rule);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:2px;font-size:13px}
+.tiers>div b{font-size:22px;line-height:1.2}
+.tiers>div span{font-size:12px;color:var(--soft)}
+.tiers .tmain{background:var(--brand-t);border-color:transparent}
+.tiers .tmain b{color:var(--brand)}
+.tiers .tgate.on{background:var(--crit-t);border-color:transparent}
+.tiers .tgate.on b{color:var(--crit)}
+.tiers .faint b{color:var(--faint)}
+.kpi .ksub.critical strong{color:inherit}

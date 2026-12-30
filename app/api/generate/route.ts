@@ -9,6 +9,7 @@ import { suggestValues } from '@/lib/llm';
 import { config } from '@/lib/config';
 import { typeStates } from '@/lib/schema/coverage';
 import { healthOf } from '@/lib/schema/health';
+import { siteScopeOf } from '@/lib/server/store';
 import { drugId, orgId, siteId } from '@/lib/schema/ids';
 /** First sentence of a finding, cut at a word boundary, for the type-state summary. */
 const shortMsg = (m: string) => { const s = m.split(/(?<=\.)\s/)[0].replace(/\.$/, ''); return s.length <= 160 ? s : `${s.slice(0, 160).replace(/\s+\S*$/, '')}…`; };
@@ -54,11 +55,12 @@ export async function POST(req: Request) {
   for (const f of live?.findings ?? []) if (f.layer !== 'google' && f.severity !== 'info')
     for (const t of live!.types) if (new RegExp(`\\b${t}\\b`).test(f.message)) (issuesByType[t] ??= []).push(shortMsg(f.message));
   const states = typeStates(ctx, p.existingJsonld, issuesByType);
-  const health = healthOf(ctx, g.json), liveHealth = healthOf(ctx, p.existingJsonld);
+  const siteScope = await siteScopeOf(p.id);
+  const health = healthOf(ctx, g.json, { siteScope }), liveHealth = healthOf(ctx, p.existingJsonld, { siteScope });
   return NextResponse.json({
     generated: g, validation: v, aiNote, llmEnabled: config.llmEnabled(), typeStates: states,
-    health: health.expected ? health : null, liveHealth: liveHealth.expected ? liveHealth : null,
+    health: health.pct != null ? health : null, liveHealth: liveHealth.pct != null ? liveHealth : null,
     page: { id: p.id, url: p.finalUrl, title: p.title, pageType: p.pageType, audience: p.audience, typeConfirmed: p.typeConfirmed, classifyReason: (p.geo as { classifyReason?: string }).classifyReason ?? '', existingJsonld: p.existingJsonld, auditId: p.auditId, ldBlocks: (p.geo as { ldBlocks?: number }).ldBlocks ?? (p.existingJsonld ? 1 : 0) },
-    live: live ? { score: live.score, blocked: live.blocked, findings: live.findings.length } : null,
+    live: live ? { blocked: live.blocked, findings: live.findings.length } : null,
   });
 }

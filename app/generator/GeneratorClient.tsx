@@ -15,7 +15,7 @@ import { HowCalculated } from '@/components/HealthBreak';
 import { Icon } from '@/components/Icon';
 
 type PageInfo = { id: string; url: string; title: string; pageType: string; audience: string; typeConfirmed: boolean; classifyReason: string; existingJsonld: string; auditId: string; ldBlocks: number };
-type Resp = { generated: GenerateResult; validation: ValidationResult; aiNote: string; llmEnabled: boolean; page: PageInfo; typeStates: TypeState[]; health: Health | null; liveHealth: Health | null; live: { score: number; blocked: boolean; findings: number } | null };
+type Resp = { generated: GenerateResult; validation: ValidationResult; aiNote: string; llmEnabled: boolean; page: PageInfo; typeStates: TypeState[]; health: Health | null; liveHealth: Health | null; live: { blocked: boolean; findings: number } | null };
 type PageOpt = { id: string; url: string; pageType: string; auditId: string; auditName: string };
 type Version = { id: string; source: string; jsonld: string; score: number; blocked: boolean; createdAt: string };
 
@@ -257,7 +257,7 @@ export function GeneratorClient() {
             <p style={{ margin: '4px 0' }}><b style={{ fontSize: 26 }}>{d.health ? `${d.health.pct}%` : '–'}</b>{' '}
               <span className="small muted">Current schema now: {d.liveHealth ? `${d.liveHealth.pct}%` : live ? '–' : 'no structured data'}</span>{' '}
               {d.health && <HowCalculated page={d.health} path={pathOf(d.page.url)} />}</p>
-            <p className="small muted">Correct ÷ expected properties for this page. The diagnostic score below is separate.</p>
+            <p className="small muted">Weighted score for this page: Must-have 60, Should-have 30, Optional 10. Blocked items are shown separately.</p>
 
             <h3 style={{ marginTop: 16 }}>Changes vs current schema</h3>
             {!live ? <p className="small muted">The live page has no JSON-LD, so everything in the preview is new.</p> : <><DeltaList d={delta} />
@@ -265,7 +265,7 @@ export function GeneratorClient() {
               {showLive && <pre className="code" style={{ padding: 12, whiteSpace: 'pre-wrap', wordBreak: 'break-word', maxHeight: 320, overflow: 'auto' }}>{live}</pre>}</>}
 
             {d.generated.missingRequired.length > 0 && <div className="warnbox" style={{ marginTop: 12 }}><b>Still missing (not invented):</b> {d.generated.missingRequired.map((m) => `${m.type}: ${m.props.join(', ')}`).join('; ')}. Supply approved content to fill these.</div>}
-            <details style={{ marginTop: 14 }}><summary style={{ cursor: 'pointer', fontWeight: 600 }}>Validation of the draft (diagnostic score {d.validation.score})</summary><ScoreCard r={d.validation} /><FindingList findings={d.validation.findings} /></details>
+            <details style={{ marginTop: 14 }}><summary style={{ cursor: 'pointer', fontWeight: 600 }}>Validation of the draft ({d.validation.blocked ? 'Blocked' : 'not blocked'})</summary><ScoreCard r={d.validation} /><FindingList findings={d.validation.findings} /></details>
             <div className="note" style={{ marginTop: 12 }}><b>{d.generated.reviewNote}</b></div>
           </div>
         </div>

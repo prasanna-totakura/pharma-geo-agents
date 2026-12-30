@@ -42,8 +42,11 @@ describe('batched audit: pause / resume keeps completed work (SAMPLE DATA site)'
     expect(final.profile).toMatchObject({ brand: 'CARDIVEX', molecule: 'cardivastatin calcium' });
     const pages = await db.select().from(schema.pages).where(eq(schema.pages.auditId, a.id));
     const safety = pages.find((p) => p.finalUrl.endsWith('/safety'))!;
-    expect(safety.score).toBe(49);
-    expect((safety.health as { expected: number }).expected).toBeGreaterThan(0);
+    const sh = safety.health as { expected: number; pct: number | null; tiers: unknown[]; blocked: number; needsApproval: number };
+    expect(sh.expected).toBeGreaterThan(0);
+    expect(sh.pct).not.toBeNull();
+    expect(sh.tiers).toHaveLength(3);
+    expect(sh.blocked + sh.needsApproval).toBeGreaterThan(0);
     const f = await db.select().from(schema.findings).where(eq(schema.findings.pageId, safety.id));
     const crit = f.filter((x) => x.severity === 'critical' && x.layer === 'pharma');
     expect(crit.filter((x) => !x.rule.startsWith('rule-')).map((x) => x.rule).sort()).toEqual(['claim', 'off-label']);

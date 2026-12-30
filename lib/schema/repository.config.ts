@@ -79,7 +79,7 @@ export const CONDITION_RE = /\b(high (?:bad )?(?:ldl[- ]?c? )?cholesterol|(?:hig
 /** Page types where Product/Offer schema is a critical pharma finding (prescription-medicine pages). */
 export const RX_PAGE_TYPES = new Set(['Branded medicine', 'Prescribing information', 'Safety information', 'HCP resource', 'Savings / access']);
 
-/** Google rich-result eligibility: reported separately, never part of the diagnostic score. */
+/** Google rich-result eligibility: reported separately, never part of the score. */
 export const GOOGLE: Record<string, { feature: string; required: readonly string[]; recommended: readonly string[]; note?: string }> = {
   Article: { feature: 'Article', required: [], recommended: ['headline', 'image', 'datePublished', 'author'] },
   BlogPosting: { feature: 'Article', required: [], recommended: ['headline', 'image', 'datePublished', 'author'] },

@@ -3,6 +3,7 @@ import { auditSummary } from '@/lib/audit/summary';
 import { latestAudit, listAudits, type AuditRow } from '@/lib/audit/list';
 import { AUDIT_PILL } from '@/lib/ui/status';
 import { HowCalculated } from '@/components/HealthBreak';
+import { TIER_LABEL } from '@/lib/schema/health';
 
 export const dynamic = 'force-dynamic';
 
@@ -40,7 +41,8 @@ export default async function Dashboard() {
           <p className="small muted srcline">Source: <Link href={`/audits/${s.audit.id}`}>{s.audit.name}</Link> · {latest.host} · {latest.status === 'complete' ? 'completed' : 'in review'} {fmtD(latest.updatedAt)} · {m.pages} page(s) analysed</p>
           <div className="kpis dash-kpis">
             <div className="kpi hero"><span className="kl">Schema health</span><b>{m.health == null ? '–' : `${m.health}%`}</b>
-              <span className="ksub">{m.health == null ? 'Not measured: no expected properties' : `${m.healthCorrect} correct ÷ ${m.healthExpected} expected properties${m.health === 0 && !s.pages.some((p: any) => p.ldBlocks > 0) ? ' · no structured data found on the analysed pages' : ''}`}</span>
+              <span className="ksub">{m.health == null ? 'Not measured: no item expected' : <>{(m.healthTiers ?? []).map((t) => `${TIER_LABEL[t.tier]} ${t.score == null ? '–' : `${Math.round(t.score * 100)}%`}`).join(' · ')}</>}</span>
+              <span className={`ksub ${m.healthBlocked ? 'critical' : ''}`}><strong>Blocked: {m.healthBlocked ?? 0}</strong> (not part of the score)</span>
               {m.health != null && <HowCalculated site={s.site} pages={s.pages.map((p) => ({ id: p.id, path: p.path, pageType: p.pageType, health: p.health }))} />}</div>
             <div className={`kpi ${m.bySeverity.critical ? 'bad' : ''}`}><span className="kl">Critical issues</span><b>{m.bySeverity.critical}</b><span className="ksub">{m.bySeverity.high} high · {m.bySeverity.medium} medium · {m.blocked} blocked page(s)</span></div>
             <div className="kpi"><span className="kl">Coverage of key schema types</span><b>{m.keyTypeCoverage == null ? '–' : `${m.keyTypeCoverage}%`}</b><span className="ksub">Recommended primary types present in the schema</span></div>
@@ -71,7 +73,7 @@ export default async function Dashboard() {
           </section>
         </div>
       )}
-      <p className="small muted" style={{ marginTop: 18 }}>Schema health = correct ÷ expected properties. The diagnostic score in the validator is separate. Human review required; nothing is published automatically.</p>
+      <p className="small muted" style={{ marginTop: 18 }}>Schema health = Σ tier score × weight (Must-have 60, Should-have 30, Optional 10); the website score is the average of the page scores. Blocked items are shown next to the score, not in it. Human review required; nothing is published automatically.</p>
     </div>
   );
 }

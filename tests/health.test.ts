@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { expectedFor, healthOf, siteHealth } from '@/lib/schema/health';
+import { healthOf, siteHealth, weighted, type Health } from '@/lib/schema/health';
+import { TIER_WEIGHTS } from '@/lib/schema/rules';
+import RULES from '@/config/rules.json';
 import { pageStatus } from '@/lib/schema/score';
 import type { PageContext } from '@/lib/schema/types';
 
@@ -16,35 +18,52 @@ const base = (over: Partial<PageContext>): PageContext => ({
   ...over,
 });
 
-describe('schema health (audit skill)', () => {
-  it('FAQ with a hidden question is wrong; page-node props counted once; gated not expected without approval', () => {
-    const ctx = base({ evidence: { ...base({}).evidence, 'Drug.warning': { value: 'x', selector: 'p', source: 'detected' } } });
-    const exp = expectedFor(ctx);
-    expect(exp.filter((e) => e.prop === 'name' && ['FAQPage', 'MedicalWebPage'].includes(e.type)).length).toBe(1);
-    expect(exp.some((e) => e.prop === 'warning')).toBe(false);
-    const markup = JSON.stringify({ '@context': 'https://schema.org', '@type': 'FAQPage', name: 'Cardivex FAQ', url: `${O}/faq`,
-      mainEntity: [{ '@type': 'Question', name: 'What is Cardivex?' }, { '@type': 'Question', name: 'Is Cardivex better than other statins?' }] });
+describe('schema health: weighted tiers (Part C)', () => {
+  it('worked example: 60 × 5/6 + 30 × 2/4 + 10 × 1/5 = 67% (the old unweighted method gave 8/15 = 53%)', () => {
+    const w = weighted({ must: { expected: 6, correct: 5 }, should: { expected: 4, correct: 2 }, optional: { expected: 5, correct: 1 } });
+    expect(w.pct).toBe(67);
+    expect(Math.round((8 / 15) * 100)).toBe(53);
+    expect(w.tiers.map((t) => t.effWeight)).toEqual([60, 30, 10]);
+  });
+
+  it('a tier with nothing expected drops out; its weight is shared in proportion', () => {
+    const w = weighted({ must: { expected: 2, correct: 2 }, should: { expected: 2, correct: 0 }, optional: { expected: 0, correct: 0 } });
+    expect(w.tiers.map((t) => Math.round(t.effWeight * 10) / 10)).toEqual([66.7, 33.3, 0]);
+    expect(w.pct).toBe(67);
+    expect(weighted({ must: { expected: 0, correct: 0 }, should: { expected: 0, correct: 0 }, optional: { expected: 0, correct: 0 } }).pct).toBeNull();
+  });
+
+  it('weights come from config/rules.json', () => {
+    expect(TIER_WEIGHTS).toEqual(RULES.scoring.weights);
+  });
+
+  it('page score from the rule rows: blocked and needs-approval items are counted next to the score, not in it', () => {
+    const ctx = base({ pageType: 'Branded medicine', url: `${O}/`, siteType: 'BRAND-DTC',
+      evidence: { ...base({}).evidence, 'Drug.name': { value: 'Cardivex', selector: 'h1', source: 'detected' }, 'Drug.warning': { value: 'May cause muscle problems.', selector: 'p', source: 'detected', section: 'Important Safety Information' } } });
+    const markup = JSON.stringify({ '@context': 'https://schema.org', '@graph': [
+      { '@type': 'MedicalWebPage', '@id': `${O}/#webpage`, name: 'Cardivex FAQ', url: `${O}/`, mainEntity: { '@id': `${O}/#drug` } },
+      { '@type': 'Drug', '@id': `${O}/#drug`, name: 'Cardivex', warning: 'May cause muscle problems.', aggregateRating: { '@type': 'AggregateRating', ratingValue: 5 } }] });
     const h = healthOf(ctx, markup);
-    const faq = h.rows.find((r) => r.key === 'FAQPage.mainEntity')!;
-    expect(faq.state).toBe('wrong');
-    expect(faq.why).toBe('1 not visible on the page; 1 visible question(s) missing');
-    expect(h).toMatchObject({ expected: 3, present: 3, correct: 2, pct: 67 });
+    expect(h.tiers.map((t) => t.tier)).toEqual(['must', 'should', 'optional']);
+    expect(h.pct).not.toBeNull();
+    expect(h.blocked).toBeGreaterThan(0);
+    expect(h.rows.filter((r) => r.state === 'blocked').every((r) => r.tier === null)).toBe(true);
+    const counts = Object.fromEntries(h.tiers.map((t) => [t.tier, { expected: t.expected, correct: t.correct }])) as never;
+    expect(weighted(counts).pct).toBe(h.pct);
   });
 
-  it('broken JSON: nothing present', () => {
+  it('broken JSON: nothing is correct', () => {
     const h = healthOf(base({}), '{"@type":"FAQPage",}');
-    expect(h).toMatchObject({ broken: true, present: 0, pct: 0 });
+    expect(h.broken).toBe(true);
+    expect(h.correct).toBe(0);
   });
 
-  it('Organization and WebSite are counted once for the domain, using the best result', () => {
-    const ctx = base({ pageType: 'Corporate homepage', url: `${O}/`, faq: [] });
-    const good = JSON.stringify({ '@context': 'https://schema.org', '@graph': [{ '@type': 'Organization', '@id': `${O}/#organization`, name: 'Velora Pharma Inc.', url: `${O}/` }, { '@type': 'WebSite', name: 'Cardivex', url: `${O}/` }] });
-    const p1 = { id: 'a', health: healthOf(ctx, good) };
-    const p2 = { id: 'b', health: healthOf(ctx, '') };
-    const s = siteHealth([p1, p2]);
-    expect(p1.health.expected).toBe(4);
-    expect(s.siteRows.length).toBe(4);
-    expect(s).toMatchObject({ expected: 4, correct: 4, pct: 100 }); // not 8 expected
+  it('website score = average of the page scores', () => {
+    const mk = (pct: number | null): Health => ({ rows: [], tiers: [], pct, expected: 1, correct: 0, wrong: 0, missing: 0, blocked: 1, needsApproval: 0, broken: false });
+    const s = siteHealth([{ id: 'a', health: mk(80) }, { id: 'b', health: mk(40) }, { id: 'c', health: mk(null) }]);
+    expect(s.pct).toBe(60);
+    expect(s.pages).toBe(2);
+    expect(s.blocked).toBe(3);
   });
 });
 

@@ -9,7 +9,7 @@ import { crawlPage } from '@/lib/crawl/page';
 import { sameSite, checkUrl } from '@/lib/crawl/guard';
 import type { FetchOptions } from '@/lib/crawl/fetch';
 import { suggestPageType } from '@/lib/llm';
-import { logEvent, storePage, refreshFindings } from '@/lib/server/store';
+import { logEvent, storePage, refreshFindings, siteScopeOf } from '@/lib/server/store';
 import { pageContext } from '@/lib/server/context';
 import { healthOf } from '@/lib/schema/health';
 import { detectSiteType, isSiteType, SITE_TYPE_LABEL } from '@/lib/schema/rules';
@@ -163,7 +163,7 @@ export async function finalize(auditId: string) {
     const ctx = await pageContext(p.id);
     if (!ctx) continue;
     await refreshFindings(p.id, ctx);
-    await db.update(schema.pages).set({ health: healthOf(ctx, p.existing) as unknown as Record<string, unknown> }).where(eq(schema.pages.id, p.id));
+    await db.update(schema.pages).set({ health: healthOf(ctx, p.existing, { siteScope: await siteScopeOf(p.id) }) as unknown as Record<string, unknown> }).where(eq(schema.pages.id, p.id));
   }
 }
 

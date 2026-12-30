@@ -7,7 +7,7 @@ import { isEnumMember, isKnownType, propsFor, supersededBy } from '../vocab';
 import { extractScript, isRef, nodesOf, showPath, topNodes, typesOf, type JsonObj, type Path } from '../jsonld';
 import { orgId } from '../ids';
 import { nrm, short, tokensIn, valuesAgree } from '../text';
-import { diagnosticScore, isBlocking, sortFindings } from '../score';
+import { isBlocking, sortFindings } from '../score';
 import type { Finding, Fix, GoogleRow, Layer, PageContext, Severity, ValidationResult } from '../types';
 import { M, type Msg } from '../messages';
 
@@ -55,10 +55,9 @@ export function validate(text: string, opts: ValidateOptions = {}): ValidationRe
     findings.push({ id: n ? `${base}#${n}` : base, rule, severity, layer, message: msg.message, path: path ? showPath(path) : '', fix, why: why ?? msg.why });
   };
   const finish = (parsed: unknown, broken: boolean): ValidationResult => {
-    const { buckets, score } = diagnosticScore(findings);
     return {
       parsed, broken, findings: sortFindings(findings), types: [...new Set(typesSeen)], google,
-      buckets, score: broken ? 0 : score, blocked: findings.some(isBlocking), reviewNote: REVIEW_NOTE,
+      blocked: findings.some(isBlocking), reviewNote: REVIEW_NOTE,
     };
   };
 

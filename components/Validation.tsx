@@ -1,26 +1,20 @@
 'use client';
 import type { Finding, ValidationResult } from '@/lib/schema/types';
 import { LAYER_LABEL, SEVERITY_LABEL } from '@/lib/schema/types';
-import { BUCKET_LABEL, BUCKET_WEIGHT } from '@/lib/schema/score';
 import { Icon } from './Icon';
 
+/** The Blocked gate for a validated block. There is no separate diagnostic score: the only score is schema health. */
 export function ScoreCard({ r }: { r: ValidationResult }) {
-  const cls = r.blocked ? 'bad' : r.score >= 85 ? 'good' : r.score >= 60 ? 'warn' : 'bad';
+  const n = (sev: string) => r.findings.filter((f) => f.severity === sev && f.layer !== 'google').length;
   return (
-    <div>
-      <div className={`verdict ${cls}`}>
-        <b>{r.score}</b>
-        <div>
-          <div><strong>Diagnostic score</strong> <span className="muted small">(weighted buckets, internal diagnostic; not schema health and not a search score)</span></div>
-          {r.blocked
-            ? <div className="critical"><strong>Blocked – medical conflict.</strong> A critical pharma finding is open; the schema cannot be implementation-ready until it is removed.</div>
-            : <div className="small">Not blocked: no open critical pharma finding.</div>}
-        </div>
-      </div>
-      <div className="bk">
-        {(Object.keys(BUCKET_WEIGHT) as (keyof typeof BUCKET_WEIGHT)[]).map((b) => (
-          <div key={b}><b>{r.buckets[b]}</b>{BUCKET_LABEL[b]} · {Math.round(BUCKET_WEIGHT[b] * 100)}%</div>
-        ))}
+    <div className={`verdict ${r.blocked ? 'bad' : r.broken ? 'bad' : 'good'}`}>
+      <b>{r.blocked ? 'Blocked' : r.broken ? 'Invalid' : 'Not blocked'}</b>
+      <div>
+        {r.blocked
+          ? <div className="critical"><strong>Blocked – medical conflict.</strong> A blocking pharma finding is open; this schema cannot be exported until it is fixed.</div>
+          : r.broken ? <div className="critical">The JSON does not parse, so none of it is used.</div>
+          : <div className="small">No blocking pharma finding.</div>}
+        <div className="small muted">{n('critical')} critical · {n('high')} high · {n('medium')} medium · {n('low')} low</div>
       </div>
     </div>
   );
@@ -58,7 +52,7 @@ export function GoogleTable({ r }: { r: ValidationResult }) {
             <td className="small muted">{g.note}</td></tr>
         ))}
       </tbody></table></div>
-      {gf.length > 0 && <p className="small muted" style={{ marginTop: 8 }}>{gf.length} Google eligibility finding(s). These are reported separately and do not change the diagnostic score.</p>}
+      {gf.length > 0 && <p className="small muted" style={{ marginTop: 8 }}>{gf.length} Google eligibility finding(s). These are reported separately and do not change the score.</p>}
     </>
   );
 }

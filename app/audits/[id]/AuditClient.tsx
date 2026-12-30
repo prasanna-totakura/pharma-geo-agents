@@ -9,6 +9,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Icon } from '@/components/Icon';
 import { Drawer, JsonBlock, Modal } from '@/components/Overlay';
 import { HowCalculated, PageHealthTable } from '@/components/HealthBreak';
+import { TIER_LABEL } from '@/lib/schema/health';
 import { AUDIT_PILL } from '@/lib/ui/status';
 import { DeltaList } from '@/components/Delta';
 import { markupDelta } from '@/lib/schema/delta';
@@ -204,7 +205,8 @@ export default function AuditClient({ id }: { id: string }) {
       {!failed && a.status !== 'queued' && (
         <div className="kpis">
           <div className="kpi hero"><b data-testid="kpi-health">{m.health == null ? '–' : `${m.health}%`}</b><span className="kl">Schema health score</span>
-            <span className="ksub">{m.health == null ? 'Not measured: no pages analysed' : `${m.healthCorrect} of ${m.healthExpected} expected properties correct${m.health === 0 && !s.pages.some((p: any) => p.ldBlocks > 0) ? ' · no structured data found on the analysed pages' : ''}`}</span>
+            <span className="ksub">{m.health == null ? 'Not measured: no item expected on the analysed pages' : <>{(m.healthTiers ?? []).map((t: any) => `${TIER_LABEL[t.tier as 'must']} ${t.score == null ? '–' : `${Math.round(t.score * 100)}%`}`).join(' · ')} · average of {m.healthPages} page{m.healthPages === 1 ? '' : 's'}</>}</span>
+            <span className={`ksub ${m.healthBlocked ? 'critical' : ''}`}><strong>Blocked: {m.healthBlocked ?? 0}</strong> (not part of the score)</span>
             {m.health != null && <HowCalculated site={s.site} pages={s.pages.map((p: any) => ({ id: p.id, path: p.path, pageType: p.pageType, health: p.health }))} />}</div>
           <div className={`kpi ${m.bySeverity.critical ? 'bad' : ''}`}><b>{m.bySeverity.critical}</b><span className="kl">Critical issues</span><span className="ksub">{m.bySeverity.high} high · {m.bySeverity.medium} medium · {m.blocked} blocked page(s)</span></div>
           <div className="kpi"><b>{m.keyTypeCoverage == null ? '–' : `${m.keyTypeCoverage}%`}</b><span className="kl">Coverage of key schema types</span><span className="ksub">Recommended primary types present</span></div>

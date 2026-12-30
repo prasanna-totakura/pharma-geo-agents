@@ -18,18 +18,15 @@ describe('validator: Cardivex worked example (validator skill)', () => {
     expect(r.findings.find((f) => f.rule === 'claim')!.message).toContain('safest');
     expect(r.findings.find((f) => f.rule === 'prop-not-allowed')!.path).toBe('dosage');
     expect(r.findings.find((f) => f.rule === 'repo-required')!.message).toMatch(/nonProprietaryName.*activeIngredient/);
-    expect(r.buckets).toEqual({ syntax: 100, vocabulary: 50, relevance: 50, content: 0, relationships: 75 });
-    expect(r.score).toBe(49);
     expect(r.blocked).toBe(true);
     expect(r.reviewNote).toMatch(/Human review required/);
   });
 
-  it('with the safety page as context: off-label also fires (all checks per value); score stays 49, Blocked', () => {
+  it('with the safety page as context: off-label also fires (all checks per value); Blocked', () => {
     const r = validate(CARDIVEX_JSON, { ctx: SAFETY_PAGE });
     const crit = r.findings.filter((f) => f.severity === 'critical' && f.layer === 'pharma').map((f) => f.rule);
     expect(crit.sort()).toEqual(['claim', 'off-label']);
     expect(r.findings.find((f) => f.rule === 'off-label')!.message).toMatch(/blood pressure/);
-    expect(r.score).toBe(49);
     expect(r.blocked).toBe(true);
   });
 
@@ -49,22 +46,22 @@ describe('validator: Cardivex worked example (validator skill)', () => {
 });
 
 describe('validator: other layers', () => {
-  it('invalid JSON with trailing comma: critical, score 0, fix removes commas', () => {
+  it('invalid JSON with trailing comma: critical, broken, fix removes commas', () => {
     const bad = '{"@context":"https://schema.org","@type":"Drug","name":"X",}';
     const r = validate(bad);
     expect(r.broken).toBe(true);
-    expect(r.score).toBe(0);
+    expect(r.findings[0].severity).toBe('critical');
     const f = r.findings[0];
     expect(f.fix?.op.kind).toBe('removeTrailingCommas');
     expect(validate(applyFix(bad, f.id).text).broken).toBe(false);
   });
 
-  it('Google findings are reported separately and never change the score', () => {
+  it('Google findings are reported separately and never block', () => {
     const v = { '@context': 'https://schema.org', '@type': 'VideoObject', name: 'Cardivex explained' };
     const r = validate(JSON.stringify(v));
     expect(r.findings.some((f) => f.layer === 'google')).toBe(true);
     expect(r.google[0]).toMatchObject({ type: 'VideoObject', ok: false });
-    expect(r.score).toBe(100);
+    expect(r.blocked).toBe(false);
   });
 
   it('Product/Offer on a prescription-medicine page is critical and blocks (Q4)', () => {

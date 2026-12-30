@@ -43,7 +43,7 @@ export async function auditSummary(auditId: string) {
     const status: PageStatus = pageStatus(fs.filter((f) => !CLOSED.has(f.state)).map((f) => ({ layer: f.layer as never, severity: f.severity as Severity })), !!p.existingJsonld.trim());
     const stored = (p.health && 'rows' in p.health ? p.health : null) as Health | null;
     // Not measured: no expected property (nothing on the page evidences a recommended type).
-    const health = stored && stored.expected > 0 ? stored : null;
+    const health = stored && stored.pct != null ? stored : null;
     const ctx: PageContext = {
       url: p.finalUrl, origin: audit.origin, pageType: p.pageType, audience: p.audience as Audience, title: p.title, h1: p.h1, text: '',
       crumbs: p.crumbs, faq: p.faq, evidence: p.evidence as PageContext['evidence'], profile: audit.profile,
@@ -79,7 +79,7 @@ export async function auditSummary(auditId: string) {
     audit: { ...audit, displayStatus: shown, statusLabel: STATUS_LABEL[shown], failReason: shown === 'failed' ? await failReason(auditId) : null },
     urls, pages: pageRows, findings, decisions, events,
     metrics: {
-      pages: pages.length, health: site.expected ? site.pct : null, healthCorrect: site.correct, healthExpected: site.expected,
+      pages: pages.length, health: site.pct, healthTiers: site.tiers, healthBlocked: site.blocked + site.needsApproval, healthPages: site.pages,
       keyTypeCoverage: prim ? Math.round((have / prim) * 100) : null,
       bySeverity: Object.fromEntries((['critical', 'high', 'medium', 'low'] as Severity[]).map((s) => [s, open.filter((f) => f.severity === s).length])),
       blocked: pageRows.filter((p) => p.status === 'Blocked – medical conflict').length,
@@ -88,7 +88,7 @@ export async function auditSummary(auditId: string) {
       decided: findings.filter((f) => f.severity !== 'info' && f.state !== 'open').length, decidable: findings.filter((f) => f.severity !== 'info').length,
       mlrQueue: findings.filter((f) => f.layer === 'pharma' && (f.state === 'open' || f.state === 'mlr_pending')).length,
     },
-    siteRows: site.siteRows, site: { pct: site.expected ? site.pct : null, correct: site.correct, expected: site.expected, present: site.present, siteRows: site.siteRows }, geo,
+    site, geo,
   };
 }
 

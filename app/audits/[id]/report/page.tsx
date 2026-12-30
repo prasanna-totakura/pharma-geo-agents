@@ -24,17 +24,17 @@ export default async function Report({ params }: { params: Promise<{ id: string 
 
       <h2 className="sec">Summary</h2>
       <div className="kpis">
-        <div className="kpi"><span className="kl">Schema health</span><b>{m.health == null ? '–' : `${m.health}%`}</b><span className="ksub">{m.healthCorrect} correct ÷ {m.healthExpected} expected properties</span></div>
+        <div className="kpi"><span className="kl">Schema health</span><b>{m.health == null ? '–' : `${m.health}%`}</b><span className="ksub">{m.healthTiers.map((t) => `${t.tier === 'must' ? 'Must-have' : t.tier === 'should' ? 'Should-have' : 'Optional'} ${t.score == null ? '–' : `${Math.round(t.score * 100)}%`}`).join(' · ')} · Blocked {m.healthBlocked}</span></div>
         <div className="kpi"><span className="kl">Key-type coverage</span><b>{m.keyTypeCoverage}%</b></div>
         <div className={`kpi ${m.blocked ? 'bad' : ''}`}><span className="kl">Blocked pages</span><b>{m.blocked}</b><span className="ksub">of {m.pages}</span></div>
         <div className={`kpi ${m.bySeverity.critical ? 'bad' : ''}`}><span className="kl">Critical / high</span><b>{m.bySeverity.critical} / {m.bySeverity.high}</b></div>
         <div className="kpi"><span className="kl">GEO readiness</span><b>{m.geo == null ? '–' : `${m.geo}%`}</b></div>
       </div>
-      <p className="small muted">Schema health = correct ÷ expected properties, where “expected” means properties the page’s own content or the approved brand profile supports. Diagnostic score = weighted validator buckets (syntax, vocabulary, relevance, content and pharma, relationships); it is an internal diagnostic, not a search ranking. Google rich-result eligibility is reported separately and is not scored. A page is Blocked whenever a critical pharma finding is open, whatever its score.</p>
+      <p className="small muted">Schema health = Σ tier score × weight: Must-have 60, Should-have 30, Optional 10 (from config/rules.json). Tier score = correct ÷ expected items in that tier; a tier with nothing expected drops out and its weight is shared by the others. The website score is the average of the page scores. Blocked items (Not allowed present, Restricted without MLR approval) are a gate shown next to the score, not part of it. Google rich-result eligibility is reported separately and is not scored.</p>
 
       <h2 className="sec">Pages</h2>
-      <div className="tw"><table className="small"><thead><tr><th>Page</th><th>Type</th><th>Status</th><th className="num">Health</th><th className="num">Diagnostic</th><th>Missing types</th></tr></thead>
-        <tbody>{s.pages.map((p) => <tr key={p.id}><td>{p.url}</td><td>{p.pageType}</td><td><span className={`pill ${p.statusClass}`}>{p.status}</span></td><td className="num">{p.health ? `${p.health.pct}%` : '–'}</td><td className="num">{p.score ?? '–'}</td><td>{p.missing.join(', ') || '—'}</td></tr>)}</tbody></table></div>
+      <div className="tw"><table className="small"><thead><tr><th>Page</th><th>Type</th><th>Status</th><th className="num">Health</th><th className="num">Blocked</th><th>Missing types</th></tr></thead>
+        <tbody>{s.pages.map((p) => <tr key={p.id}><td>{p.url}</td><td>{p.pageType}</td><td><span className={`pill ${p.statusClass}`}>{p.status}</span></td><td className="num">{p.health ? `${p.health.pct}%` : '–'}</td><td className="num">{p.health ? p.health.blocked + p.health.needsApproval : '–'}</td><td>{p.missing.join(', ') || '—'}</td></tr>)}</tbody></table></div>
 
       <h2 className="sec">Priority findings</h2>
       {!top.length ? <p className="muted">No open critical or high findings.</p> : <div className="tw"><table className="small"><thead><tr><th>Severity</th><th>Page</th><th>Finding</th><th>Why</th></tr></thead>
@@ -51,7 +51,7 @@ export default async function Report({ params }: { params: Promise<{ id: string 
       <p className="small muted">Evidence-only drafts: every value comes from the page or the approved profile. Gated medical values are left out until MLR approval. Not published.</p>
       {d.map((x) => (
         <div key={x.pageId} className="card" style={{ marginBottom: 12, breakInside: 'avoid' }}>
-          <b>{x.url}</b> <span className="small muted">· {x.source} · diagnostic score {x.score}{x.blocked ? ' · BLOCKED' : ''}{x.gatedAwaitingApproval.length ? ` · awaiting MLR: ${x.gatedAwaitingApproval.join(', ')}` : ''}</span>
+          <b>{x.url}</b> <span className="small muted">· {x.source} · schema health {x.score == null ? '–' : `${x.score}%`}{x.blocked ? ' · BLOCKED' : ''}{x.gatedAwaitingApproval.length ? ` · awaiting MLR: ${x.gatedAwaitingApproval.join(', ')}` : ''}</span>
           <pre className="code" style={{ padding: 10, whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontSize: 11.5 }}>{x.jsonld}</pre>
         </div>))}
       <p className="small"><b>{REVIEW_NOTE}</b></p>

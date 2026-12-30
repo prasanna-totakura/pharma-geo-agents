@@ -63,8 +63,6 @@ export interface Finding {
   fix?: Fix;
 }
 
-export type Bucket = 'syntax' | 'vocabulary' | 'relevance' | 'content' | 'relationships';
-
 export interface GoogleRow { type: string; feature: string; ok: boolean | null; missing: string[]; note: string }
 
 export interface ValidationResult {
@@ -74,8 +72,6 @@ export interface ValidationResult {
   findings: Finding[];
   types: string[];
   google: GoogleRow[];
-  buckets: Record<Bucket, number>;
-  score: number;          // diagnostic score (weighted buckets), NOT schema health
   blocked: boolean;       // any critical pharma finding
   reviewNote: string;
 }

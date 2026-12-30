@@ -1,7 +1,7 @@
 'use client';
 // Schema Validator (final UI `validator()`): page selector (current project first), current schema loaded and validated
 // automatically, validation as you type, verdict with schema health if published, changes vs current schema, diff after
-// fixes, Google eligibility, How to implement. The diagnostic score stays separate and labelled.
+// fixes, Google eligibility, How to implement. The only score is schema health; the Blocked gate is shown separately.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import type { Finding, ValidationResult } from '@/lib/schema/types';
@@ -58,7 +58,7 @@ export function ValidatorClient({ initialText = '', initialPageId = '' }: { init
     setLive({ text: t, blocks }); setText(t); setApplied([]); setShowDiff(false); setCarried(false);
     setNote(announce ? (t ? `Loaded the current schema of ${new URL(page.finalUrl).pathname}${blocks > 1 ? `: ${blocks} JSON-LD blocks combined into one @graph` : ''}.` : 'This page has no JSON-LD in its server HTML. Generate it in the Schema Generator.') : '');
     const d = await run(t, pid);
-    setBefore({ text: t, pct: d?.health && d.health.expected ? d.health.pct : null });
+    setBefore({ text: t, pct: d?.health?.pct ?? null });
   }, [run]);
 
   useEffect(() => { fetch('/api/pages').then((x) => x.json()).then((d) => setPages(d.pages ?? [])).catch(() => {}); }, []);
@@ -75,7 +75,7 @@ export function ValidatorClient({ initialText = '', initialPageId = '' }: { init
         const t = page?.existingJsonld ? pretty(page.existingJsonld) : '';
         setLive({ text: t, blocks: page?.geo?.ldBlocks ?? (t ? 1 : 0) });
         setText(fromGen); setCarried(true);
-        run(t, pid).then((d) => setBefore({ text: t, pct: d?.health && d.health.expected ? d.health.pct : null })).then(() => run(fromGen, pid));
+        run(t, pid).then((d) => setBefore({ text: t, pct: d?.health?.pct ?? null })).then(() => run(fromGen, pid));
       });
     } else if (pid) loadLive(pid);
   }, [loadLive, run]);
@@ -94,7 +94,7 @@ export function ValidatorClient({ initialText = '', initialPageId = '' }: { init
     setBusy(false);
     const d = await res.json();
     if (!res.ok) { setErr(d.error ?? 'Fix failed.'); return; }
-    if (!before) setBefore({ text, pct: r?.health && r.health.expected ? r.health.pct : null });
+    if (!before) setBefore({ text, pct: r?.health?.pct ?? null });
     setText(d.text); setShowDiff(!f);
     setApplied((a) => [...a, ...d.applied.map((x: { label: string }) => x.label)]);
   }
@@ -115,7 +115,7 @@ export function ValidatorClient({ initialText = '', initialPageId = '' }: { init
   const cnt = (s: string) => r?.findings.filter((f) => f.severity === s && f.layer !== 'google').length ?? 0;
   const v: [string, string, string] | null = !r || r.empty ? null : r.broken ? ['bad', 'Does not parse', 'Fix the syntax error first.'] : r.blocked ? ['bad', 'Blocked', 'Contains medical or promotional content without approved evidence.']
     : cnt('critical') || cnt('high') ? ['warn', 'Needs fixes', 'Resolve the issues below before implementation.'] : cnt('medium') ? ['warn', 'Valid with warnings', 'Review the warnings below.'] : ['good', 'Ready for review', 'Technically valid. MLR review still applies where required.'];
-  const h = r?.health && r.health.expected ? r.health : null;
+  const h = r?.health && r.health.pct != null ? r.health : null;
   const changedFromLive = !!live && !!r?.parsed && nrmJ(live.text) !== nrmJ(text);
   const delta = changedFromLive ? markupDelta(live!.text, text) : null;
   const changed = !!before && before.text !== text;
@@ -156,7 +156,7 @@ export function ValidatorClient({ initialText = '', initialPageId = '' }: { init
                 <div className={`verdict ${v[0]}`} data-testid="verdict">
                   <b>{h ? `${h.pct}%` : '–'}</b>
                   <div><h3>{v[1]}</h3><div className="small muted">{v[2]}</div>
-                    <div className="small" style={{ marginTop: 3 }}>{h ? <>Schema health if published: {h.correct} of {h.expected} expected properties correct · <HowCalculated page={h} path={r.context ? new URL(r.context.url).pathname : undefined} /></> : r.context ? 'Schema health not measured: nothing on the page evidences a recommended property.' : 'Choose a page to see schema health.'}</div></div>
+                    <div className="small" style={{ marginTop: 3 }}>{h ? <>Schema health if published: {h.pct}%{h.blocked + h.needsApproval ? ` · Blocked: ${h.blocked + h.needsApproval}` : ''} · <HowCalculated page={h} path={r.context ? new URL(r.context.url).pathname : undefined} /></> : r.context ? 'Schema health not measured: no item is expected on this page.' : 'Choose a page to see schema health.'}</div></div>
                 </div>
                 {r.types.length > 0 && <p className="small muted">Types found: {[...new Set(r.types)].filter((t) => !['ListItem', 'Question', 'Answer'].includes(t)).map((t) => <span key={t} className="t">{t}</span>)}</p>}
                 {changedFromLive && <details className="delta" open><summary>Changes vs current schema ({delta ? delta.length : 'all new'})</summary><DeltaList d={delta} /></details>}
@@ -169,10 +169,10 @@ export function ValidatorClient({ initialText = '', initialPageId = '' }: { init
                 {changed && showDiff && <div className="diff" style={{ marginBottom: 12 }}>{lineDiff(before!.text, text).map(([k, l], i) => <div key={i} className={k}>{k === 'a' ? '+ ' : k === 'r' ? '- ' : '  '}{l}</div>)}</div>}
                 {changed && before?.pct != null && h && <p className="small muted">Schema health before your changes: {before.pct}% → now {h.pct}%</p>}
                 {applied.length > 0 && <div className="warnbox"><b>Fixes applied:</b> {applied.join('; ')}. Fixes only remove, link, reformat or copy a page value.</div>}
-                <details className="more"><summary>Diagnostic score {r.score} (separate from schema health)</summary><ScoreCard r={r} /></details>
+                <details className="more"><summary>Blocked gate: {r.blocked ? 'Blocked' : 'not blocked'}</summary><ScoreCard r={r} /></details>
               </div>
               <div className="card"><h2>Findings</h2><FindingList findings={r.findings.filter((f) => f.severity !== 'info' || f.layer === 'pharma')} onFix={fix} busy={busy} /></div>
-              <div className="card"><h2>Google eligibility</h2><p className="small muted">Reported separately. Never part of the diagnostic score and never blocking.</p><GoogleTable r={r} /></div>
+              <div className="card"><h2>Google eligibility</h2><p className="small muted">Reported separately. Never part of the score and never blocking.</p><GoogleTable r={r} /></div>
               <div className="card"><details className="more" style={{ marginTop: 0 }}><summary>How to implement</summary><ul className="small" style={{ paddingLeft: 18, marginTop: 8 }}>
                 <li>Put the JSON-LD in one <code>&lt;script type=&quot;application/ld+json&quot;&gt;</code> tag, rendered in the server HTML (not injected later by a tag manager).</li>
                 <li>Keep one Organization and one Drug entity with stable <code>@id</code>s and reference them by <code>@id</code> from every page.</li>

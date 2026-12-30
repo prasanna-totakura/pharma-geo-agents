@@ -30,7 +30,8 @@ describe('review workflow: decisions, MLR approval, undo, complete (SAMPLE DATA 
     const s = (await auditSummary(auditId))!;
     const safety = s.pages.find((x) => x.path === '/safety')!;
     expect(safety.status).toBe('Blocked – medical conflict');
-    expect(safety.score).toBe(49);
+    expect(safety.health?.pct).not.toBeNull();
+    expect((safety.health?.blocked ?? 0) + (safety.health?.needsApproval ?? 0)).toBeGreaterThan(0);
     expect(s.metrics.blocked).toBeGreaterThanOrEqual(1);
     expect(s.geo).toHaveLength(10);
     expect(s.findings.some((f) => f.layer === 'google')).toBe(false);

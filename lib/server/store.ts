@@ -73,13 +73,7 @@ export async function refreshFindings(pageId: string, ctx: PageContext) {
   }));
   // Page-level findings: no structured data, and each missing recommended type (with its page evidence).
   // Site-wide types (Organization, WebSite) are judged on the homepage when the audit has one.
-  const [a] = await db.select({ mode: schema.audits.mode }).from(schema.audits).where(eq(schema.audits.id, p.auditId));
-  const home = (u: string) => { try { return new URL(u).pathname.replace(/\/$/, '') === ''; } catch { return false; } };
-  let siteScope = a?.mode === 'single' || home(p.finalUrl);
-  if (!siteScope) {
-    const sib = await db.select({ url: schema.pages.finalUrl }).from(schema.pages).where(eq(schema.pages.auditId, p.auditId));
-    siteScope = !sib.some((x) => home(x.url));
-  }
+  const siteScope = await siteScopeOf(pageId);
   const cov = coverageFindings(ctx, p.existingJsonld, { siteScope });
   for (const c of cov) rows.push({
     auditId: p.auditId, pageId, key: c.key, rule: c.rule, severity: c.severity, layer: c.layer, message: c.message, path: c.path,
@@ -89,8 +83,19 @@ export async function refreshFindings(pageId: string, ctx: PageContext) {
   const notAllowed = new Set(cov.filter((c) => c.rule === 'rule-not-allowed').map((c) => c.path.split('.').pop()));
   const final = rows.filter((x) => !(x.rule === 'prop-not-allowed' && notAllowed.has(String(x.path).split(' › ').pop())));
   if (final.length) await db.insert(schema.findings).values(final);
-  await db.update(schema.pages).set({ score: r ? r.score : null }).where(eq(schema.pages.id, pageId));
   return r;
+}
+
+/** Site-wide items (Organization, WebSite) are judged on the homepage when the audit has one; else on every page. */
+export async function siteScopeOf(pageId: string): Promise<boolean> {
+  const db = await getDb();
+  const [p] = await db.select({ auditId: schema.pages.auditId, finalUrl: schema.pages.finalUrl }).from(schema.pages).where(eq(schema.pages.id, pageId));
+  if (!p) return true;
+  const [a] = await db.select({ mode: schema.audits.mode }).from(schema.audits).where(eq(schema.audits.id, p.auditId));
+  const home = (u: string) => { try { return new URL(u).pathname.replace(/\/$/, '') === ''; } catch { return false; } };
+  if (a?.mode === 'single' || home(p.finalUrl)) return true;
+  const sib = await db.select({ url: schema.pages.finalUrl }).from(schema.pages).where(eq(schema.pages.auditId, p.auditId));
+  return !sib.some((x) => home(x.url));
 }
 
 /** Re-validate one page with site context and recompute its schema health. */
@@ -102,7 +107,7 @@ export async function recomputePage(pageId: string) {
   if (!ctx) return;
   await refreshFindings(pageId, ctx);
   const [p] = await db.select({ existing: schema.pages.existingJsonld }).from(schema.pages).where(eq(schema.pages.id, pageId));
-  await db.update(schema.pages).set({ health: healthOf(ctx, p.existing) as unknown as Record<string, unknown> }).where(eq(schema.pages.id, pageId));
+  await db.update(schema.pages).set({ health: healthOf(ctx, p.existing, { siteScope: await siteScopeOf(pageId) }) as unknown as Record<string, unknown> }).where(eq(schema.pages.id, pageId));
 }
 
 /** Decisions may change until the audit is completed. */

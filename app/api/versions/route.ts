@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { and, desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { getDb, schema } from '@/lib/db';
+import { healthOf } from '@/lib/schema/health';
+import { siteScopeOf } from '@/lib/server/store';
 import { pageContext } from '@/lib/server/context';
 import { validate } from '@/lib/schema/validator';
 
@@ -18,7 +20,7 @@ export async function POST(req: Request) {
   const [last] = await db.select().from(schema.schemaVersions).where(eq(schema.schemaVersions.pageId, p.id)).orderBy(desc(schema.schemaVersions.createdAt)).limit(1);
   if (last && last.jsonld === b.data.jsonld) return NextResponse.json({ version: last, unchanged: true });
   const v = validate(b.data.jsonld, { ctx });
-  const [row] = await db.insert(schema.schemaVersions).values({ auditId: p.auditId, pageId: p.id, url: p.finalUrl, source: b.data.source, jsonld: b.data.jsonld, score: v.score, blocked: v.blocked }).returning();
+  const [row] = await db.insert(schema.schemaVersions).values({ auditId: p.auditId, pageId: p.id, url: p.finalUrl, source: b.data.source, jsonld: b.data.jsonld, score: healthOf(ctx, b.data.jsonld, { siteScope: await siteScopeOf(p.id) }).pct, blocked: v.blocked }).returning();
   return NextResponse.json({ version: row, unchanged: false });
 }
 
