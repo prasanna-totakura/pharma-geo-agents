@@ -1,0 +1,45 @@
+{
+  "name": "pharma-schema-intelligence",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "tsc --noEmit",
+    "test": "vitest run",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "tsx scripts/migrate.ts",
+    "vocab:build": "tsx scripts/build-vocab.ts",
+    "seed:sample": "tsx scripts/seed-sample.ts",
+    "demo": "tsx scripts/demo.ts",
+    "vercel-build": "tsx scripts/migrate.ts && tsx scripts/seed-sample.ts --if-missing && next build",
+    "setup:crawler": "node scripts/setup-crawler.mjs",
+    "test:crawler": "node -e \"process.exit(require('child_process').spawnSync(require('fs').existsSync('.venv/Scripts/python.exe')?'.venv/Scripts/python.exe':'.venv/bin/python',['-m','unittest','discover','-s','crawler/tests','-t','.'],{stdio:'inherit'}).status)\""
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.21.0",
+    "@electric-sql/pglite": "^0.6.3",
+    "@neondatabase/serverless": "^1.2.2",
+    "drizzle-orm": "^0.45.4",
+    "exceljs": "^4.4.0",
+    "ipaddr.js": "^2.5.0",
+    "next": "^16.5.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "drizzle-kit": "^0.31.11",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=20.9"
+  }
+}
