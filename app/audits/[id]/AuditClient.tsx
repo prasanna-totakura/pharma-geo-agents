@@ -53,6 +53,19 @@ export default function AuditClient({ id }: { id: string }) {
   const [ownFilter, setOwnFilter] = useState<'all' | 'not_exportable' | 'mlr' | 'seo'>('all');
   const [pageFilter, setPageFilter] = useState('all');
   const [openG, setOpenG] = useState<string | null>(null);
+  const [typesModal, setTypesModal] = useState<null | 'coverage' | 'missing'>(null);
+  const [pageStatus, setPageStatus] = useState<string | null>(null);
+  const tabsRef = useRef<HTMLDivElement>(null);
+  const urlApplied = useRef(false);
+  /** Open a tab (and optional filters) and scroll to it: used by the clickable numbers. */
+  const go = (t: (typeof TABS)[number], f?: { sev?: 'all' | Severity; own?: 'all' | 'not_exportable' | 'mlr' | 'seo'; status?: string | null }) => {
+    setTab(t);
+    if (f?.sev) setSevFilter(f.sev);
+    if (f?.own) setOwnFilter(f.own);
+    setPageStatus(f?.status ?? null);
+    if (t === 'Findings review') setPageFilter('all');
+    setTimeout(() => tabsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+  };
   const stop = useRef(false);
 
   const load = useCallback(async () => {
@@ -76,6 +89,16 @@ export default function AuditClient({ id }: { id: string }) {
   }, [id, load, running]);
 
   useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    if (!s || urlApplied.current || !s.pages.length) return;
+    urlApplied.current = true;
+    const t = q.get('tab'), sev = q.get('sev'), show = q.get('show');
+    if (t === 'findings') go('Findings review', { sev: (sev as Severity) || 'all', own: (q.get('own') as 'mlr') || 'all' });
+    else if (t === 'pages') go('Pages', { status: q.get('status') });
+    else if (t === 'geo') go('GEO readiness');
+    if (show === 'coverage' || show === 'missing') setTypesModal(show);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s]);
   const started = useRef(false);
   useEffect(() => {
     if (!started.current && s && q.get('start') && s.audit.status === 'queued') { started.current = true; run(); }
@@ -251,22 +274,38 @@ export default function AuditClient({ id }: { id: string }) {
 
       {!failed && a.status !== 'queued' && (
         <div className="kpis">
-          <div className="kpi hero"><b data-testid="kpi-health">{m.health == null ? '–' : `${m.health}%`}</b><span className="kl">Schema health score</span>
+          <div className="kpi hero kclick" role="button" tabIndex={0} title="How this score is calculated"
+            onClick={(e) => { const t = e.target as HTMLElement; if (e.currentTarget.contains(t) && !t.closest('.howbtn')) (e.currentTarget.querySelector('.howbtn') as HTMLButtonElement | null)?.click(); }}
+            onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) (e.currentTarget.querySelector('.howbtn') as HTMLButtonElement | null)?.click(); }}>
+            <b data-testid="kpi-health">{m.health == null ? '–' : `${m.health}%`}</b><span className="kl">Schema health score</span>
             <span className="ksub">{m.health == null ? 'Not measured: no item expected on the analysed pages' : <>{(m.healthTiers ?? []).map((t: any) => `${TIER_LABEL[t.tier as 'must']} ${t.score == null ? '–' : `${Math.round(t.score * 100)}%`}`).join(' · ')} · average of {m.healthPages} page{m.healthPages === 1 ? '' : 's'}</>}</span>
             <span className={`ksub ${m.healthBlocked ? 'critical' : ''}`}><strong>Blocked items: {m.healthBlocked ?? 0}</strong> (not part of the score)</span>
             {m.health != null && <HowCalculated site={s.site} pages={s.pages.map((p: any) => ({ id: p.id, path: p.path, pageType: p.pageType, health: p.health }))} />}</div>
-          <div className={`kpi ${m.bySeverity.blocked ? 'bad' : ''}`}><b>{m.bySeverity.blocked}</b><span className="kl">Blocked findings</span><span className="ksub">{m.bySeverity.high} high · {m.bySeverity.medium} medium · {m.blocked} blocked page(s)</span></div>
-          <div className="kpi"><b>{m.keyTypeCoverage == null ? '–' : `${m.keyTypeCoverage}%`}</b><span className="kl">Coverage of key schema types</span><span className="ksub">Recommended primary types present</span></div>
-          <div className="kpi"><b>{s.pages.length ? m.opportunities : '–'}</b><span className="kl">Schema opportunities</span><span className="ksub">Missing recommended types</span></div>
-          <div className="kpi"><b>{s.pages.length}</b><span className="kl">Pages validated</span><span className="ksub">{excluded} excluded · GEO {m.geo == null ? '–' : `${m.geo}%`}</span></div>
+          <div className={`kpi kclick ${m.bySeverity.blocked ? 'bad' : ''}`} role="button" tabIndex={0} onClick={() => go('Findings review', { sev: 'blocked', own: 'all' })} onKeyDown={(e) => e.key === 'Enter' && go('Findings review', { sev: 'blocked', own: 'all' })}>
+            <b>{m.bySeverity.blocked}</b><span className="kl">Blocked findings</span>
+            <span className="klinks" onClick={(e) => e.stopPropagation()}>
+              <button type="button" onClick={() => go('Findings review', { sev: 'high', own: 'all' })}>{m.bySeverity.high} high</button>
+              <button type="button" onClick={() => go('Findings review', { sev: 'medium', own: 'all' })}>{m.bySeverity.medium} medium</button>
+              <button type="button" onClick={() => go('Pages', { status: 'Blocked' })}>{m.blocked} blocked page(s)</button></span>
+            <span className="kgo">See blocked findings →</span></div>
+          <div className="kpi kclick" role="button" tabIndex={0} onClick={() => setTypesModal('coverage')} onKeyDown={(e) => e.key === 'Enter' && setTypesModal('coverage')}>
+            <b>{m.keyTypeCoverage == null ? '–' : `${m.keyTypeCoverage}%`}</b><span className="kl">Coverage of key schema types</span><span className="ksub">Recommended primary types present</span><span className="kgo">See types per page →</span></div>
+          <div className="kpi kclick" role="button" tabIndex={0} onClick={() => setTypesModal('missing')} onKeyDown={(e) => e.key === 'Enter' && setTypesModal('missing')}>
+            <b>{s.pages.length ? m.opportunities : '–'}</b><span className="kl">Schema opportunities</span><span className="ksub">Missing recommended types</span><span className="kgo">See what to add →</span></div>
+          <div className="kpi kclick" role="button" tabIndex={0} onClick={() => go('Pages')} onKeyDown={(e) => e.key === 'Enter' && go('Pages')}>
+            <b>{s.pages.length}</b><span className="kl">Pages validated</span>
+            <span className="klinks" onClick={(e) => e.stopPropagation()}>
+              <button type="button" onClick={() => go('Pages', { status: 'excluded' })}>{excluded} excluded</button>
+              <button type="button" onClick={() => go('GEO readiness')}>GEO {m.geo == null ? '–' : `${m.geo}%`}</button></span>
+            <span className="kgo">See pages →</span></div>
         </div>)}
 
       {a.status !== 'queued' && (
-        <div className="card">
+        <div className="card" ref={tabsRef} style={{ scrollMarginTop: 16 }}>
           <div className="sech">
             <div className="seg" role="tablist">{TABS.map((t) => {
               const locked = t !== 'Pages' && !s.pages.length;
-              return <button key={t} role="tab" aria-selected={tab === t} disabled={locked} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{t}{t === 'Pages' ? ` ${s.pages.length}/${s.urls.length}` : t === 'Findings review' && !locked ? ` (${allF.length})` : ''}</button>;
+              return <button key={t} role="tab" aria-selected={tab === t} disabled={locked} className={tab === t ? 'on' : ''} onClick={() => { setTab(t); setPageStatus(null); }}>{t}{t === 'Pages' ? ` ${s.pages.length}/${s.urls.length}` : t === 'Findings review' && !locked ? ` (${allF.length})` : ''}</button>;
             })}</div>
             <span className="r small muted">{!s.pages.length ? 'Findings are available after validation' : `MLR queue: ${m.mlrQueue}`}</span>
           </div>
@@ -276,8 +315,10 @@ export default function AuditClient({ id }: { id: string }) {
           ) : (
             <div className="pgl" data-testid="pages-table">
               <div className="pgh"><span>Page</span><span>Current schema</span><span>Health score</span><span>Status</span></div>
+              {pageStatus && <div className="fbar small">Showing {pageStatus === 'excluded' ? 'excluded URLs' : `pages with status “${pageStatus}”`}. <button type="button" className="lnk" onClick={() => setPageStatus(null)}>Show all pages</button></div>}
               {[...s.urls.filter((u: any) => u.state !== 'pending'), ...s.pages.filter((p: any) => !s.urls.some((u: any) => u.url === p.reqUrl)).map((p: any) => ({ id: `p-${p.id}`, url: p.reqUrl, state: 'done' }))].map((u: any) => {
                 const p = u.state === 'done' ? s.pages.find((x: any) => x.reqUrl === u.url) ?? s.pages.find((x: any) => x.url === u.url.replace(/#.*$/, '')) : null;
+                if (pageStatus === 'excluded' ? !!p : pageStatus ? !p || p.status !== pageStatus : false) return null;
                 if (p) return (
                   <div key={u.id} className="pgr click" data-path={p.path} tabIndex={0} role="button" aria-label={`Open ${p.path}`} onClick={() => setDrawer({ pid: p.id, tab: 'issues' })} onKeyDown={(e) => e.key === 'Enter' && setDrawer({ pid: p.id, tab: 'issues' })}>
                     <span><b className="mono">{p.path}</b><small className="muted">{p.pageType} · {p.audience}</small></span>
@@ -290,6 +331,7 @@ export default function AuditClient({ id }: { id: string }) {
                   <div key={u.id} className="pgr"><span className="mono small">{new URL(u.url).pathname}</span>
                     <span className="span3 small muted"><span className={`pill ${u.state === 'error' ? 'critical' : 'n'}`}>{u.state === 'error' ? 'Not retrieved' : 'Excluded'}</span> {u.reason}</span></div>);
               })}
+              {pageStatus === 'excluded' && !excluded && <p className="small muted">No URLs were excluded.</p>}
               {pending > 0 && <p className="small muted" style={{ marginTop: 8 }}>{pending} more URL{pending > 1 ? 's' : ''} to retrieve.</p>}
             </div>))}
 
@@ -364,6 +406,29 @@ export default function AuditClient({ id }: { id: string }) {
 
       {drawer && pageOf(drawer.pid) && <PageDrawer p={pageOf(drawer.pid)} tab={drawer.tab} setTab={(t) => setDrawer({ ...drawer, tab: t })} onClose={() => setDrawer(null)}
         findings={s.findings.filter((f: any) => f.pageId === drawer.pid && (f.severity !== 'note' || f.layer === 'pharma'))} editable={editable} setType={setType} approve={approve} />}
+      {typesModal && <Modal wide title={typesModal === 'coverage' ? `Coverage of key schema types: ${m.keyTypeCoverage ?? '–'}%` : `Schema opportunities: ${m.opportunities} missing type(s)`} onClose={() => setTypesModal(null)}>
+        <div className="seg" style={{ marginBottom: 10 }}>
+          <button className={typesModal === 'coverage' ? 'on' : ''} onClick={() => setTypesModal('coverage')}>Key types per page</button>
+          <button className={typesModal === 'missing' ? 'on' : ''} onClick={() => setTypesModal('missing')}>Missing types to add</button></div>
+        {typesModal === 'coverage' ? (() => {
+          const rows = s.pages.flatMap((p: any) => p.types.filter((t: any) => t.role === 'primary').map((t: any) => ({ p, t, ok: !t.state.startsWith('Missing') && !(t.state === 'Present · needs correction' && !p.present.includes(t.type)) })));
+          const have = rows.filter((r: any) => r.ok).length;
+          return <>
+            <p className="small">Each page has one or more <b>key (primary) schema types</b> recommended for its page type. Coverage = key types present ÷ key types recommended = <b>{have} ÷ {rows.length} = {rows.length ? Math.round((have / rows.length) * 100) : 0}%</b>.</p>
+            <div className="tw"><table className="htbl"><thead><tr><th>Page</th><th>Key type</th><th>Status</th><th>Why recommended</th></tr></thead><tbody>
+              {rows.map((r: any, i: number) => <tr key={i}><td className="mono small">{r.p.path}</td><td className="mono small">{r.t.type}</td>
+                <td><span className={`pill ${r.ok ? 'ok' : 'high'}`}>{r.ok ? 'Present' : 'Missing'}</span></td><td className="small">{r.t.why}</td></tr>)}
+            </tbody></table></div></>;
+        })() : (() => {
+          const rows = s.pages.flatMap((p: any) => p.types.filter((t: any) => t.state === 'Missing · recommended').map((t: any) => ({ p, t })));
+          return <>
+            <p className="small">Schema types recommended for these pages that are not in the current schema. Each one is a chance to describe the page better to search engines and AI answers. Click <b>Add in Generator</b> to draft it from the page content.</p>
+            {!rows.length ? <div className="empty">No missing recommended types.</div> : <div className="tw"><table className="htbl"><thead><tr><th>Page</th><th>Missing type</th><th>Why add it</th><th /></tr></thead><tbody>
+              {rows.map((r: any, i: number) => <tr key={i}><td className="mono small">{r.p.path}</td><td className="mono small">{r.t.type}<div className="faint small">{r.t.role === 'primary' ? 'Key type' : 'Supporting type'}</div></td>
+                <td className="small">{r.t.why}</td><td><Link className="btn sm" href={`/generator?page=${r.p.id}&type=${encodeURIComponent(r.t.type)}`}>Add in Generator</Link></td></tr>)}
+            </tbody></table></div>}</>;
+        })()}
+      </Modal>}
       {confirm && <Modal title={confirm.title} onClose={() => setConfirm(null)} actions={<><button className="btn" onClick={() => setConfirm(null)}>Cancel</button><button className="btn pri" onClick={confirm.fn}>{confirm.label}</button></>}><p>{confirm.body}</p></Modal>}
     </div>
   );

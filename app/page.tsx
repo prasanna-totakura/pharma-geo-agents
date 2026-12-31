@@ -3,6 +3,7 @@ import { auditSummary } from '@/lib/audit/summary';
 import { latestAudit, listAudits, type AuditRow } from '@/lib/audit/list';
 import { AUDIT_PILL } from '@/lib/ui/status';
 import { HowCalculated } from '@/components/HealthBreak';
+import { HowCard } from '@/components/ClickCard';
 import { TIER_LABEL } from '@/lib/schema/health';
 
 export const dynamic = 'force-dynamic';
@@ -27,6 +28,7 @@ export default async function Dashboard() {
   const s = latest ? await auditSummary(latest.id) : null;
   const active = rows.filter((a) => a.status !== 'complete').slice(0, 5);
   const pend = rows.filter((a) => a.status === 'review').reduce((n, a) => n + a.undecided, 0);
+  const reviewing = rows.filter((a) => a.status === 'review');
   const mlr = rows.filter((a) => a.status === 'review').reduce((n, a) => n + a.mlr, 0);
   const trend = latest ? rows.filter((a) => a.status === 'complete' && a.host === latest.host && a.health != null).reverse() : [];
   const m = s?.metrics;
@@ -40,13 +42,13 @@ export default async function Dashboard() {
         <>
           <p className="small muted srcline">Source: <Link href={`/audits/${s.audit.id}`}>{s.audit.name}</Link> · {latest.host} · {latest.status === 'complete' ? 'completed' : 'in review'} {fmtD(latest.updatedAt)} · {m.pages} page(s) analysed</p>
           <div className="kpis dash-kpis">
-            <div className="kpi hero"><span className="kl">Schema health</span><b>{m.health == null ? '–' : `${m.health}%`}</b>
+            <HowCard className="kpi hero"><span className="kl">Schema health</span><b>{m.health == null ? '–' : `${m.health}%`}</b>
               <span className="ksub">{m.health == null ? 'Not measured: no item expected' : <>{(m.healthTiers ?? []).map((t) => `${TIER_LABEL[t.tier]} ${t.score == null ? '–' : `${Math.round(t.score * 100)}%`}`).join(' · ')}</>}</span>
               <span className={`ksub ${m.healthBlocked ? 'critical' : ''}`}><strong>Blocked items: {m.healthBlocked ?? 0}</strong> (not part of the score)</span>
-              {m.health != null && <HowCalculated site={s.site} pages={s.pages.map((p) => ({ id: p.id, path: p.path, pageType: p.pageType, health: p.health }))} />}</div>
-            <div className={`kpi ${m.bySeverity.blocked ? 'bad' : ''}`}><span className="kl">Blocked findings</span><b>{m.bySeverity.blocked}</b><span className="ksub">{m.bySeverity.high} high · {m.bySeverity.medium} medium · {m.blocked} blocked page(s)</span></div>
-            <div className="kpi"><span className="kl">Coverage of key schema types</span><b>{m.keyTypeCoverage == null ? '–' : `${m.keyTypeCoverage}%`}</b><span className="ksub">Recommended primary types present in the schema</span></div>
-            <div className="kpi"><span className="kl">Decisions pending ({mlr} MLR)</span><b>{pend}</b><span className="ksub">Across audits in review</span></div>
+              {m.health != null && <HowCalculated site={s.site} pages={s.pages.map((p) => ({ id: p.id, path: p.path, pageType: p.pageType, health: p.health }))} />}</HowCard>
+            <Link href={`/audits/${s.audit.id}?tab=findings&sev=blocked`} className={`kpi kclick ${m.bySeverity.blocked ? 'bad' : ''}`}><span className="kl">Blocked findings</span><b>{m.bySeverity.blocked}</b><span className="ksub">{m.bySeverity.high} high · {m.bySeverity.medium} medium · {m.blocked} blocked page(s)</span><span className="kgo">See blocked findings →</span></Link>
+            <Link href={`/audits/${s.audit.id}?show=coverage`} className="kpi kclick"><span className="kl">Coverage of key schema types</span><b>{m.keyTypeCoverage == null ? '–' : `${m.keyTypeCoverage}%`}</b><span className="ksub">Recommended primary types present in the schema</span><span className="kgo">See types per page →</span></Link>
+            <Link href={reviewing.length === 1 ? `/audits/${reviewing[0].id}?tab=findings` : '/audits'} className="kpi kclick"><span className="kl">Decisions pending ({mlr} MLR)</span><b>{pend}</b><span className="ksub">Across audits in review</span><span className="kgo">{reviewing.length === 1 ? 'Review findings →' : 'See audits in review →'}</span></Link>
           </div>
         </>
       )}
